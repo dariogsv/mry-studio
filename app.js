@@ -155,7 +155,8 @@
     btnRbdAddKooN: document.getElementById("btnRbdAddKooN"),
     btnAutoLayout: document.getElementById("btnAutoLayout"),
     btnFitView: document.getElementById("btnFitView"),
-    btnRoundTrip: document.getElementById("btnRoundTrip"),
+    topbarAstSyncFlag: document.getElementById("topbarAstSyncFlag"),
+    codeAstSyncFlag: document.getElementById("codeAstSyncFlag"),
     workspace: document.getElementById("workspace"),
     mryEditor: document.getElementById("mryEditor"),
     parseStatus: document.getElementById("parseStatus"),
@@ -1044,6 +1045,7 @@
       updateModeToolbars();
       state.codeMap = buildCodeMap(code, ast);
       setParseStatus(true, `Sincronizado (${ast.modelType}: MRY → Visual)`);
+      evaluateAstCodeSync();
       refreshBranchChips();
       renderCanvas();
       renderCodeHighlight(false);
@@ -1052,6 +1054,7 @@
     } catch (err) {
       renderCodeHighlight(false);
       setParseStatus(false, err.message);
+      evaluateAstCodeSync(err.message);
     }
   }
 
@@ -1073,6 +1076,7 @@
     state.codeMap = buildCodeMap(code, state.ast);
     updateModeToolbars();
     setParseStatus(true, note);
+    evaluateAstCodeSync();
     refreshBranchChips();
     renderCanvas();
     renderCodeHighlight(true);
@@ -5275,26 +5279,98 @@
     img.src = url;
   }
 
-  function verifyRoundTrip() {
-    if (!state.ast) return;
-    const mry1 = Core.generateMry(state.ast);
-    const ast2 = Core.parseMry(mry1);
-    const mry2 = Core.generateMry(ast2);
-    const identical = mry1 === mry2;
-    const s1 = Core.auditModel(state.ast, { missionTime: state.missionTime }).stats;
-    const s2 = Core.auditModel(ast2, { missionTime: state.missionTime }).stats;
-    const countsOk = JSON.stringify(s1) === JSON.stringify(s2);
+  function updateAstSyncFlagUI(info) {
+    state.astSync = info;
+    const flags = [dom.topbarAstSyncFlag, dom.codeAstSyncFlag].filter(Boolean);
+    for (const el of flags) {
+      el.classList.remove("ok", "warn", "err", "idle");
+      el.classList.add(info.status || "idle");
+      const lbl = el.querySelector(".ast-sync-label");
+      const tipTitle = el.querySelector(".ast-tip-title");
+      const tipBody = el.querySelector(".ast-tip-body");
+      const tipMeta = el.querySelector(".ast-tip-meta");
+      if (lbl) lbl.textContent = info.badge || "";
+      if (tipTitle) tipTitle.textContent = info.title || "";
+      if (tipBody) tipBody.textContent = info.detail || "";
+      if (tipMeta) {
+        tipMeta.textContent = info.meta || "";
+        tipMeta.style.display = info.meta ? "block" : "none";
+      }
+      el.setAttribute("aria-label", `${info.title}. ${info.detail}`);
+    }
+  }
 
-    if (identical && countsOk) {
-      const okMsg =
+  function evaluateAstCodeSync(parseError = null) {
+    if (state.isEmptyEditor) {
+      updateAstSyncFlagUI({ status: "idle", badge: "", title: "", detail: "", meta: "" });
+      return null;
+    }
+    if (parseError) {
+      const info = {
+        status: "err",
+        badge: "Dessinc.",
+        title: "Código .mry dessincronizado com a AST",
+        detail: `Erro de sintaxe: ${parseError}. O diagrama continua exibindo a última AST válida até a correção.`,
+        meta: "Clique nesta flag para focar o editor de código"
+      };
+      updateAstSyncFlagUI(info);
+      return info;
+    }
+    if (!state.ast) {
+      updateAstSyncFlagUI({ status: "idle", badge: "", title: "", detail: "", meta: "" });
+      return null;
+    }
+
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    try {
+      const mry1 = Core.generateMry(state.ast);
+      const ast2 = Core.parseMry(mry1);
+      const mry2 = Core.generateMry(ast2);
+      const identical = mry1 === mry2;
+      const s1 = Core.auditModel(state.ast, { missionTime: state.missionTime }).stats;
+      const s2 = Core.auditModel(ast2, { missionTime: state.missionTime }).stats;
+      const countsOk = JSON.stringify(s1) === JSON.stringify(s2);
+      const elapsed = Math.max(0.1, (typeof performance !== "undefined" ? performance.now() : Date.now()) - t0);
+      const timeTag = elapsed < 1 ? "<1 ms" : `${elapsed.toFixed(1)} ms`;
+      const summary =
         ast2.modelType === "RBD"
-          ? `Round-Trip RBD OK! (${s2.blocks}B, ${s2.groups}G, ${s2.spofs} SPOF)`
-          : `Round-Trip SPN OK! (${s2.places}L, ${s2.transitions}T, ${s2.totalArcs}A)`;
-      setParseStatus(true, okMsg);
-      showToast(`✓ ${okMsg}`);
-    } else {
-      setParseStatus(false, "Divergência detectada no teste de round-trip!");
-      showToast("✗ Divergência no round-trip!", true);
+          ? `RBD • ${s2.blocks}B • ${s2.groups}G • ${s2.spofs} SPOF`
+          : `SPN • ${s2.places}L • ${s2.transitions}T • ${s2.totalArcs}A`;
+
+      if (identical && countsOk) {
+        const info = {
+          status: "ok",
+          badge: "AST 1:1",
+          title: "Sincronia AST ↔ Código verificada",
+          detail: "Teste automático de ida-e-volta (AST → .mry → AST → .mry) passou sem perdas estruturais ou textuais nesta alteração.",
+          meta: `${summary} • verificado em ${timeTag}`
+        };
+        updateAstSyncFlagUI(info);
+        return info;
+      }
+
+      const reasons = [];
+      if (!countsOk) reasons.push("divergência nas contagens estruturais após re-parse");
+      if (!identical) reasons.push("texto .mry regenerado não atingiu ponto fixo idempotente");
+      const info = {
+        status: "warn",
+        badge: "Dessinc.",
+        title: "Divergência no ida-e-volta AST ↔ Código",
+        detail: `Detectada ${reasons.join(" e ")}. Revise o código ou use 'Formatar' no editor para normalizar a AST.`,
+        meta: `${summary} • ${timeTag}`
+      };
+      updateAstSyncFlagUI(info);
+      return info;
+    } catch (rtErr) {
+      const info = {
+        status: "warn",
+        badge: "Dessinc.",
+        title: "Falha ao re-parsear o código gerado pela AST",
+        detail: `${rtErr.message || rtErr}. A serialização atual da AST gerou um trecho que não passou na volta para o parser.`,
+        meta: "Clique para inspecionar o código .mry"
+      };
+      updateAstSyncFlagUI(info);
+      return info;
     }
   }
 
@@ -5584,6 +5660,7 @@
     if (dom.workspace) dom.workspace.classList.add("is-empty");
     if (dom.emptyEditorState) dom.emptyEditorState.style.display = "flex";
     if (dom.activeFileTab) dom.activeFileTab.style.opacity = "0.45";
+    updateAstSyncFlagUI({ status: "idle", badge: "", title: "", detail: "", meta: "" });
     renderEmptyEditorRecents();
   }
 
@@ -5600,7 +5677,7 @@
     const name = isRbd ? `NovoRBD_${stamp}` : `NovaSPN_${stamp}`;
     const code = isRbd
       ? `MTTF_A = 1000.0;\nMTTR_A = 4.0;\n\nRBD ${name} {\n    block Comp_A( MTTF = MTTF_A, MTTR = MTTR_A );\n    block Comp_B( MTTF = MTTF_A, MTTR = MTTR_A );\n    series TopSeries( Comp_A, Comp_B );\n    top TopSeries;\n}\n`
-      : `lambda = 1.0;\nmu = 2.0;\n\nSPN ${name} {\n    place Idle( tokens = 1 );\n    place Busy;\n\n    timedTransition Start(\n        inputs = [Idle],\n        outputs = [Busy],\n        delay = ( type = "Exponential", parameters = ( Mean = lambda ) )\n    );\n\n    timedTransition Finish(\n        inputs = [Busy],\n        outputs = [Idle],\n        delay = ( type = "Exponential", parameters = ( Mean = mu ) )\n    );\n}\n`;
+      : `lambda = 1.0;\nmu = 2.0;\n\nSPN ${name} {\n    place Idle( tokens = 1 );\n    place Busy;\n\n    timedTransition Start(\n        inputs = [Idle],\n        outputs = [Busy],\n        delay = lambda\n    );\n\n    timedTransition Finish(\n        inputs = [Busy],\n        outputs = [Idle],\n        delay = mu\n    );\n}\n`;
     openWorkspaceEntry(`file:${name}.mry`, `${name}.mry`, code, false);
     saveCurrentToMemory();
     showToast(`Criado ${name}.mry`);
@@ -6359,7 +6436,21 @@
     }
   });
   dom.btnFitView.addEventListener("click", fitView);
-  dom.btnRoundTrip.addEventListener("click", verifyRoundTrip);
+  const handleSyncFlagClick = () => {
+    if (state.astSync && (state.astSync.status === "err" || state.astSync.status === "warn")) {
+      if (state.layoutMode === "canvas") setLayoutMode("zen", true);
+      else if (isCompactViewport()) toggleCodePane(false);
+      if (dom.mryEditor) dom.mryEditor.focus();
+      showToast(state.astSync.title, true);
+      return;
+    }
+    const res = evaluateAstCodeSync();
+    if (res && res.status === "ok") {
+      showToast(`✓ ${res.title} (${res.meta.split("•")[0].trim()})`);
+    }
+  };
+  if (dom.topbarAstSyncFlag) dom.topbarAstSyncFlag.addEventListener("click", handleSyncFlagClick);
+  if (dom.codeAstSyncFlag) dom.codeAstSyncFlag.addEventListener("click", handleSyncFlagClick);
 
   dom.chkShowMeta.addEventListener("change", (e) => {
     state.showMeta = e.target.checked;

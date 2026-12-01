@@ -6,7 +6,7 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <header class="topbar" role="banner">
@@ -26,6 +26,15 @@
         <input type="file" id="fileInput" accept=".mry,.txt" hidden />
         <div class="active-file-tab" id="activeFileTab">
           <select id="presetSelect" aria-label="Modelo ativo ou arquivo salvo" title="Trocar modelo aberto"></select>
+          <span class="ast-sync-flag ok pos-below" id="topbarAstSyncFlag" role="status" tabindex="0" aria-label="Status de sincronia AST e código">
+            <span class="ast-sync-dot" aria-hidden="true"></span>
+            <span class="ast-sync-label">AST 1:1</span>
+            <span class="ast-sync-tooltip" role="tooltip">
+              <strong class="ast-tip-title">Sincronia AST ↔ Código verificada</strong>
+              <span class="ast-tip-body">Teste automático de ida-e-volta (AST → .mry → AST) executado a cada alteração.</span>
+              <span class="ast-tip-meta"></span>
+            </span>
+          </span>
           <span id="autosaveBadge" class="autosave-dot" title="Sincronizado na memória local"></span>
           <button class="tab-close-btn" id="btnCloseFile" title="Fechar arquivo atual (voltar à tela inicial do editor)" aria-label="Fechar arquivo atual">×</button>
         </div>
@@ -73,7 +82,6 @@
           <div class="popover-action-row">
             <button class="btn sm" id="btnAutoLayout" title="Reorganizar layout topológico determinístico">Auto-Layout</button>
             <button class="btn sm" id="btnFitView" title="Centralizar e ajustar zoom para todo o diagrama">Ajustar Zoom</button>
-            <button class="btn sm" id="btnRoundTrip" title="Auditar equivalência determinística MRY ↔ AST">Ida-e-Volta</button>
           </div>
           <div class="menu-sep"></div>
           <div class="popover-section-title">Camadas do Diagrama</div>
@@ -232,7 +240,18 @@
           </div>
           <div class="parse-status ok" id="parseStatus" role="status" aria-live="polite">
             <span id="parseStatusText">Sincronizado</span>
-            <span id="parseStatsMini"></span>
+            <div class="parse-status-right">
+              <span id="parseStatsMini"></span>
+              <span class="ast-sync-flag ok pos-above" id="codeAstSyncFlag" role="status" tabindex="0" aria-label="Sincronia AST ↔ Código">
+                <span class="ast-sync-dot" aria-hidden="true"></span>
+                <span class="ast-sync-label">AST 1:1</span>
+                <span class="ast-sync-tooltip" role="tooltip">
+                  <strong class="ast-tip-title">Sincronia AST ↔ Código verificada</strong>
+                  <span class="ast-tip-body">Teste automático de ida-e-volta (AST → .mry → AST) executado a cada alteração.</span>
+                  <span class="ast-tip-meta"></span>
+                </span>
+              </span>
+            </div>
           </div>
         </div>
       </aside>
@@ -383,13 +402,13 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=4"></script>
-  <script src="presets.js?v=4"></script>
-  <script src="app.js?v=4"></script>
+  <script src="mry-core.js?v=5"></script>
+  <script src="presets.js?v=5"></script>
+  <script src="app.js?v=5"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=4").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=5").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
