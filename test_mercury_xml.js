@@ -214,6 +214,55 @@ const SAMPLE_SPN_XML = `<com.local.entities.ProjectDesdac>
     console.log(`[PASS] Real XML (${p.split("\\").pop()}) -> ${JSON.stringify(r.stats)}`);
   }
 
+  // Test 4: Bidirectional .mry -> .xml -> .mry export round-trip (SPN with IF/Guard/Inhibitor/Deterministic + RBD)
+  const spnSrc = `
+    mttf = 1000.0;
+    mttr = 8.0;
+    sw = 0.05;
+    SPN StandbyRoundTrip {
+      place Active( tokens = 1 );
+      place Standby( tokens = 1 );
+      place Failed;
+      timedTransition Fail( inputs = [Active], outputs = [Failed], delay = mttf );
+      timedTransition Repair( inputs = [Failed], outputs = [Active(" IF(#Active=0):(1)ELSE(0)"), Standby(" IF(#Active>0):(1)ELSE(0)")], delay = mttr, guardExpression = (#Failed > 0) );
+      timedTransition Switch( inputs = [Standby], outputs = [Active], inhibitors = [Active], delay = ( type = "Deterministic", parameters = ( Value = sw ) ) );
+      metric av = stationarySimulation( expression = "P{#Active>0}" );
+    }
+  `;
+  const spnAst = MryCore.parseMry(spnSrc);
+  const expSpnXml = MercuryXml.exportMercuryXml(spnAst);
+  assert.ok(expSpnXml.includes("<com.local.entities.ProjectDesdac>"), "Exported SPN XML missing root");
+  assert.ok(expSpnXml.includes('defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ"'), "Exported SPN XML missing shadowed base defined-in");
+  const reimpSpn = await MercuryXml.importMercuryXml(expSpnXml, { mryCore: MryCore });
+  assert.strictEqual(reimpSpn.ok, true, "SPN export->import failed: " + reimpSpn.error);
+  assert.strictEqual(reimpSpn.stats.places, 3);
+  assert.strictEqual(reimpSpn.stats.transitions, 3);
+  assert.strictEqual(reimpSpn.stats.params, 3);
+  assert.strictEqual(reimpSpn.stats.metrics, 1);
+  const reAst = MryCore.parseMry(reimpSpn.mryCode);
+  assert.strictEqual(reAst.transitions.find((t) => t.name === "Fail").inputs[0].place, "Active");
+  assert.strictEqual(reAst.transitions.find((t) => t.name === "Switch").inhibitors[0].place, "Active");
+  assert.ok(reAst.transitions.find((t) => t.name === "Repair").guard.includes("#Failed"), "Guard lost on export->import");
+  console.log("[PASS] Bidirectional SPN .mry -> .xml -> .mry round-trip (IF + Guard + Inhibitor + Deterministic)");
+
+  const rbdSrc = `
+    RBD RbdRoundTrip {
+      block A( MTTF = 500, MTTR = 2 );
+      block B( MTTF = 800, MTTR = 4 );
+      block C( MTTF = 800, MTTR = 4 );
+      parallel P1( B, C );
+      series Sys( A, P1 );
+      top Sys;
+    }
+  `;
+  const rbdAst = MryCore.parseMry(rbdSrc);
+  const expRbdXml = MercuryXml.exportMercuryXml(rbdAst);
+  const reimpRbd = await MercuryXml.importMercuryXml(expRbdXml, { mryCore: MryCore });
+  assert.strictEqual(reimpRbd.ok, true, "RBD export->import failed: " + reimpRbd.error);
+  assert.strictEqual(reimpRbd.stats.blocks, 3);
+  assert.strictEqual(reimpRbd.stats.groups, 2);
+  console.log("[PASS] Bidirectional RBD .mry -> .xml -> .mry round-trip");
+
   console.log("ALL MERCURY XML TESTS PASSED!");
 })().catch((err) => {
   console.error("TEST FAILED:", err);

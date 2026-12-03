@@ -118,6 +118,7 @@
     btnResetMemory: document.getElementById("btnResetMemory"),
     autosaveBadge: document.getElementById("autosaveBadge"),
     btnExportMry: document.getElementById("btnExportMry"),
+    btnExportXml: document.getElementById("btnExportXml"),
     btnExportSvg: document.getElementById("btnExportSvg"),
     btnExportPng: document.getElementById("btnExportPng"),
     btnToggleCode: document.getElementById("btnToggleCode"),
@@ -6698,6 +6699,25 @@
     downloadBlob(`${state.ast.modelName || "model"}.mry`, code, "text/plain;charset=utf-8");
     showToast(`Baixado ${state.ast.modelName || "model"}.mry (compatível com Mercury CLI)`);
   });
+  if (dom.btnExportXml) {
+    dom.btnExportXml.addEventListener("click", () => {
+      if (!state.ast) return;
+      closeExportMenu();
+      const XmlMod = window.MercuryXml;
+      if (!XmlMod || typeof XmlMod.exportMercuryXml !== "function") {
+        showToast("Módulo mercury-xml.js indisponível (atualize com Ctrl+Shift+R).");
+        return;
+      }
+      try {
+        const xml = XmlMod.exportMercuryXml(state.ast, { positions: state.positions });
+        const fname = `${state.ast.modelName || "model"}.xml`;
+        downloadBlob(fname, xml, "application/xml;charset=utf-8");
+        showToast(`Exportado ${fname} (compatível com Mercury 6.x / 7.0 GUI)`);
+      } catch (err) {
+        showToast(`Erro ao exportar XML: ${err && err.message ? err.message : String(err)}`);
+      }
+    });
+  }
   dom.btnExportSvg.addEventListener("click", () => {
     if (!state.ast) return;
     closeExportMenu();

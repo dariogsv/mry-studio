@@ -1301,8 +1301,1120 @@
     return /\.(xml|mryx)$/i.test(String(filename || "").trim());
   }
 
+  // =========================================================================
+  // 7. DETERMINISTIC MERCURY .XML EXPORTER (AST -> XStream ProjectDesdac XML)
+  // =========================================================================
+
+  function escXml(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
+
+  function stripOuterParens(s) {
+    let t = String(s || "").trim();
+    while (t.startsWith("(") && t.endsWith(")")) {
+      let depth = 0;
+      let wrapsAll = true;
+      for (let i = 0; i < t.length; i++) {
+        if (t[i] === "(") depth++;
+        else if (t[i] === ")") {
+          depth--;
+          if (depth === 0 && i < t.length - 1) {
+            wrapsAll = false;
+            break;
+          }
+        }
+      }
+      if (!wrapsAll || depth !== 0) break;
+      t = t.slice(1, -1).trim();
+    }
+    return t;
+  }
+
+  function findTopLevelOp(s, ops) {
+    // Scan right-to-left for left-associative binary operators outside () and {}
+    let paren = 0;
+    let brace = 0;
+    for (let i = s.length - 1; i >= 0; i--) {
+      const ch = s[i];
+      if (ch === ")") paren++;
+      else if (ch === "(") paren--;
+      else if (ch === "}") brace++;
+      else if (ch === "{") brace--;
+      if (paren !== 0 || brace !== 0) continue;
+
+      for (const op of ops) {
+        if (op.length === 1) {
+          if (ch === op) {
+            // Skip unary +/- at start or right after another operator / scientific notation 1e-5
+            if ((op === "+" || op === "-") && (i === 0 || /[+\-*/(eE=<>!]/.test(s[i - 1]))) continue;
+            return { idx: i, op };
+          }
+        } else {
+          const start = i - op.length + 1;
+          if (start >= 0 && s.slice(start, i + 1).toUpperCase() === op) {
+            const before = start === 0 || /[\s()]/.test(s[start - 1]);
+            const after = i + 1 === s.length || /[\s()]/.test(s[i + 1]);
+            if (before && after) return { idx: start, op };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function serializeIntegerValueXml(raw, ctx, indent) {
+    const t = stripOuterParens(raw);
+    const pad = " ".repeat(indent);
+    if (t.startsWith("#")) {
+      const pName = t.slice(1).trim();
+      const ref = ctx.placeRefByName[pName];
+      const refXml = ref ? `\n${pad}    <YYqi7YMkywwjRFe5Kim reference="${escXml(ref)}"/>` : "";
+      return [
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}  <Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    <Szzuzda1Wy8znaA6m5P>`,
+        `${pad}      <Szzuzda1Wy8znaA6m5P>${escXml(pName)}</Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}  </Szzuzda1Wy8znaA6m5P>${refXml}`,
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+    if (/^[+-]?\d+$/.test(t)) {
+      return `${pad}<Szzuzda1Wy8znaA6m5P><Szzuzda1Wy8znaA6m5P>${escXml(t)}</Szzuzda1Wy8znaA6m5P></Szzuzda1Wy8znaA6m5P>`;
+    }
+    // IntegerParameter
+    return `${pad}<YYqi7YMkywwjRFe5Kim><Szzuzda1Wy8znaA6m5P><Szzuzda1Wy8znaA6m5P>${escXml(t)}</Szzuzda1Wy8znaA6m5P></Szzuzda1Wy8znaA6m5P></YYqi7YMkywwjRFe5Kim>`;
+  }
+
+  function serializeMarkingFunctionXml(raw, ctx, indent) {
+    const t = stripOuterParens(raw);
+    const pad = " ".repeat(indent);
+    const addSub = findTopLevelOp(t, ["+", "-"]);
+    if (addSub) {
+      const lhs = t.slice(0, addSub.idx).trim();
+      const rhs = t.slice(addSub.idx + 1).trim();
+      return [
+        `${pad}<Szzuzda1Wy8znaA6m5P>`,
+        serializeMarkingFunctionXml(lhs, ctx, indent + 2),
+        `${pad}</Szzuzda1Wy8znaA6m5P>`,
+        `${pad}<YYqi7YMkywwjRFe5Kim><YYqi7YMkywwjRFe5Kim>${escXml(addSub.op)}</YYqi7YMkywwjRFe5Kim></YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeMarkingFunctionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+    const mulDiv = findTopLevelOp(t, ["*", "/"]);
+    if (mulDiv) {
+      const lhs = t.slice(0, mulDiv.idx).trim();
+      const rhs = t.slice(mulDiv.idx + 1).trim();
+      return [
+        `${pad}<Szzuzda1Wy8znaA6m5P>`,
+        serializeMarkingFunctionXml(lhs, ctx, indent + 2),
+        `${pad}</Szzuzda1Wy8znaA6m5P>`,
+        `${pad}<YYqi7YMkywwjRFe5Kim><YYqi7YMkywwjRFe5Kim>${escXml(mulDiv.op)}</YYqi7YMkywwjRFe5Kim></YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeMarkingFunctionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+    return [
+      `${pad}<FDXD43pkpmKenzTqtw4q>`,
+      serializeIntegerValueXml(t, ctx, indent + 2),
+      `${pad}</FDXD43pkpmKenzTqtw4q>`
+    ].join("\n");
+  }
+
+  function serializeLogicConditionXml(raw, ctx, indent) {
+    const t = stripOuterParens(raw);
+    const pad = " ".repeat(indent);
+
+    // Binary OR / AND
+    const orHit = findTopLevelOp(t, ["OR"]);
+    if (orHit) {
+      const lhs = t.slice(0, orHit.idx).trim();
+      const rhs = t.slice(orHit.idx + 2).trim();
+      return [
+        `${pad}<YYqi7YMkywwjRFe5Kim>`,
+        serializeLogicConditionXml(lhs, ctx, indent + 2),
+        `${pad}</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeLogicConditionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}<FDXD43pkpmKenzTqtw4q><YYqi7YMkywwjRFe5Kim>OR</YYqi7YMkywwjRFe5Kim></FDXD43pkpmKenzTqtw4q>`
+      ].join("\n");
+    }
+    const andHit = findTopLevelOp(t, ["AND"]);
+    if (andHit) {
+      const lhs = t.slice(0, andHit.idx).trim();
+      const rhs = t.slice(andHit.idx + 3).trim();
+      return [
+        `${pad}<YYqi7YMkywwjRFe5Kim>`,
+        serializeLogicConditionXml(lhs, ctx, indent + 2),
+        `${pad}</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeLogicConditionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}<FDXD43pkpmKenzTqtw4q><YYqi7YMkywwjRFe5Kim>AND</YYqi7YMkywwjRFe5Kim></FDXD43pkpmKenzTqtw4q>`
+      ].join("\n");
+    }
+    if (/^NOT\b/i.test(t)) {
+      const inner = t.slice(3).trim();
+      return [
+        `${pad}<FDXD43pkpmKenzTqtw4q><YYqi7YMkywwjRFe5Kim>NOT</YYqi7YMkywwjRFe5Kim></FDXD43pkpmKenzTqtw4q>`,
+        `${pad}<ZhtdCmZro6yfqW1YjvaY>`,
+        serializeLogicConditionXml(inner, ctx, indent + 2),
+        `${pad}</ZhtdCmZro6yfqW1YjvaY>`
+      ].join("\n");
+    }
+
+    // Comparison: <=, >=, !=, /=, ==, =, <, >
+    let paren = 0;
+    let cmpIdx = -1;
+    let cmpOp = "";
+    const cmpOps = ["<=", ">=", "!=", "/=", "==", "=", "<", ">"];
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] === "(") paren++;
+      else if (t[i] === ")") paren--;
+      if (paren !== 0) continue;
+      for (const op of cmpOps) {
+        if (t.startsWith(op, i)) {
+          cmpIdx = i;
+          cmpOp = op;
+          break;
+        }
+      }
+      if (cmpIdx >= 0) break;
+    }
+
+    if (cmpIdx >= 0) {
+      const lhs = t.slice(0, cmpIdx).trim();
+      const rhs = t.slice(cmpIdx + cmpOp.length).trim();
+      // Mercury ComparisonOperator uses "=" and "/=" (not "==" / "!=")
+      const mercuryOp = cmpOp === "==" ? "=" : cmpOp === "!=" ? "/=" : cmpOp;
+      return [
+        `${pad}<Szzuzda1Wy8znaA6m5P>`,
+        `${pad}  <Szzuzda1Wy8znaA6m5P>`,
+        serializeMarkingFunctionXml(lhs, ctx, indent + 4),
+        `${pad}  </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}  <YYqi7YMkywwjRFe5Kim><YYqi7YMkywwjRFe5Kim>${escXml(mercuryOp)}</YYqi7YMkywwjRFe5Kim></YYqi7YMkywwjRFe5Kim>`,
+        `${pad}  <mO9gdYnZSuJR1LmL3vFI>`,
+        serializeMarkingFunctionXml(rhs, ctx, indent + 4),
+        `${pad}  </mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}</Szzuzda1Wy8znaA6m5P>`
+      ].join("\n");
+    }
+
+    // Fallback tautology
+    return [
+      `${pad}<Szzuzda1Wy8znaA6m5P>`,
+      `${pad}  <Szzuzda1Wy8znaA6m5P>`,
+      serializeMarkingFunctionXml(t || "0", ctx, indent + 4),
+      `${pad}  </Szzuzda1Wy8znaA6m5P>`,
+      `${pad}  <YYqi7YMkywwjRFe5Kim><YYqi7YMkywwjRFe5Kim>&gt;</YYqi7YMkywwjRFe5Kim></YYqi7YMkywwjRFe5Kim>`,
+      `${pad}  <mO9gdYnZSuJR1LmL3vFI>`,
+      serializeMarkingFunctionXml("0", ctx, indent + 4),
+      `${pad}  </mO9gdYnZSuJR1LmL3vFI>`,
+      `${pad}</Szzuzda1Wy8znaA6m5P>`
+    ].join("\n");
+  }
+
+  function serializeRealValueXml(raw, ctx, indent) {
+    const t = stripOuterParens(raw);
+    const pad = " ".repeat(indent);
+
+    // P{ ... } -> RewItem.Szzuzda1Wy8znaA6m5P (Probability)
+    const pMatch = t.match(/^P\s*\{([\s\S]+)\}$/);
+    if (pMatch) {
+      return [
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}  <Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    <Szzuzda1Wy8znaA6m5P>`,
+        serializeLogicConditionXml(pMatch[1].trim(), ctx, indent + 6),
+        `${pad}    </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    <YYqi7YMkywwjRFe5Kim>0.0</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}    <mO9gdYnZSuJR1LmL3vFI>0.0</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}  </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+
+    // E{ ... } -> RewItem.YYqi7YMkywwjRFe5Kim (Expectation)
+    const eMatch = t.match(/^E\s*\{([\s\S]+)\}$/);
+    if (eMatch) {
+      return [
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}  <YYqi7YMkywwjRFe5Kim>`,
+        `${pad}    <Szzuzda1Wy8znaA6m5P>`,
+        serializeMarkingFunctionXml(eMatch[1].trim(), ctx, indent + 6),
+        `${pad}    </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    <YYqi7YMkywwjRFe5Kim/>`,
+        `${pad}    <mO9gdYnZSuJR1LmL3vFI>0.0</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}  </YYqi7YMkywwjRFe5Kim>`,
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+
+    // #Place or integer literal or integer parameter -> RealValue.FDXD43pkpmKenzTqtw4q (IntegerValue)
+    if (t.startsWith("#") || /^[+-]?\d+$/.test(t) || ctx.intParamSet.has(t)) {
+      return [
+        `${pad}<FDXD43pkpmKenzTqtw4q>`,
+        serializeIntegerValueXml(t, ctx, indent + 2),
+        `${pad}</FDXD43pkpmKenzTqtw4q>`
+      ].join("\n");
+    }
+
+    // Real constant (float / scientific)
+    if (/^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?$/.test(t)) {
+      return `${pad}<Szzuzda1Wy8znaA6m5P><Szzuzda1Wy8znaA6m5P>${escXml(t)}</Szzuzda1Wy8znaA6m5P></Szzuzda1Wy8znaA6m5P>`;
+    }
+
+    // RealParameter
+    return `${pad}<YYqi7YMkywwjRFe5Kim><Szzuzda1Wy8znaA6m5P><Szzuzda1Wy8znaA6m5P>${escXml(t)}</Szzuzda1Wy8znaA6m5P></Szzuzda1Wy8znaA6m5P></YYqi7YMkywwjRFe5Kim>`;
+  }
+
+  function serializeExpressionXml(raw, ctx, indent) {
+    const t = stripOuterParens(raw);
+    const pad = " ".repeat(indent);
+
+    const addSub = findTopLevelOp(t, ["+", "-"]);
+    if (addSub) {
+      const lhs = t.slice(0, addSub.idx).trim();
+      const rhs = t.slice(addSub.idx + 1).trim();
+      return [
+        `${pad}<YYqi7YMkywwjRFe5Kim>`,
+        serializeExpressionXml(lhs, ctx, indent + 2),
+        `${pad}</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeExpressionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}<FDXD43pkpmKenzTqtw4q><YYqi7YMkywwjRFe5Kim>${escXml(addSub.op)}</YYqi7YMkywwjRFe5Kim></FDXD43pkpmKenzTqtw4q>`
+      ].join("\n");
+    }
+
+    const mulDiv = findTopLevelOp(t, ["*", "/"]);
+    if (mulDiv) {
+      const lhs = t.slice(0, mulDiv.idx).trim();
+      const rhs = t.slice(mulDiv.idx + 1).trim();
+      return [
+        `${pad}<YYqi7YMkywwjRFe5Kim>`,
+        serializeExpressionXml(lhs, ctx, indent + 2),
+        `${pad}</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeExpressionXml(rhs, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`,
+        `${pad}<FDXD43pkpmKenzTqtw4q><YYqi7YMkywwjRFe5Kim>${escXml(mulDiv.op)}</YYqi7YMkywwjRFe5Kim></FDXD43pkpmKenzTqtw4q>`
+      ].join("\n");
+    }
+
+    return [
+      `${pad}<Szzuzda1Wy8znaA6m5P>`,
+      serializeRealValueXml(t, ctx, indent + 2),
+      `${pad}</Szzuzda1Wy8znaA6m5P>`
+    ].join("\n");
+  }
+
+  function parseIfElseBranches(rawExpr) {
+    // Parse: IF(c1):(e1) [ELSEIF(c2):(e2) | ELSE IF(c2):(e2)]* ELSE(eN)
+    const s = String(rawExpr || "").trim();
+    if (!/^IF\s*\(/i.test(s)) return null;
+
+    let pos = 0;
+    const readParen = () => {
+      while (pos < s.length && /\s/.test(s[pos])) pos++;
+      if (s[pos] !== "(") return null;
+      const start = pos + 1;
+      let depth = 0;
+      while (pos < s.length) {
+        if (s[pos] === "(") depth++;
+        else if (s[pos] === ")") {
+          depth--;
+          if (depth === 0) {
+            const inner = s.slice(start, pos).trim();
+            pos++;
+            return inner;
+          }
+        }
+        pos++;
+      }
+      return null;
+    };
+
+    const branches = [];
+    let elseExpr = "0";
+
+    while (pos < s.length) {
+      while (pos < s.length && /\s/.test(s[pos])) pos++;
+      const rest = s.slice(pos);
+      if (/^(?:ELSE\s*IF|ELSEIF|IF)\b/i.test(rest)) {
+        const m = rest.match(/^(?:ELSE\s*IF|ELSEIF|IF)\b/i);
+        pos += m[0].length;
+        const cond = readParen();
+        while (pos < s.length && /[\s:]/.test(s[pos])) pos++;
+        const thenVal = readParen();
+        if (cond === null || thenVal === null) return null;
+        branches.push({ cond, thenVal });
+      } else if (/^ELSE\b/i.test(rest)) {
+        pos += 4;
+        const val = readParen();
+        if (val !== null) elseExpr = val;
+        break;
+      } else {
+        break;
+      }
+    }
+
+    if (branches.length === 0) return null;
+    return { branches, elseExpr };
+  }
+
+  function normalizeMercuryExprString(raw) {
+    return String(raw || "")
+      .trim()
+      .replace(/==/g, "=")
+      .replace(/!=/g, "/=");
+  }
+
+  function serializeIfElseExpressionXml(rawExpr, ctx, indent) {
+    const clean = normalizeMercuryExprString(rawExpr);
+    const pad = " ".repeat(indent);
+    const parsed = parseIfElseBranches(clean);
+
+    if (parsed) {
+      const branchXml = parsed.branches.map((b) => [
+        `${pad}  <abcde.w0ICRmEnWrLosofOMzFU>`,
+        `${pad}    <Szzuzda1Wy8znaA6m5P>`,
+        serializeLogicConditionXml(b.cond, ctx, indent + 6),
+        `${pad}    </Szzuzda1Wy8znaA6m5P>`,
+        `${pad}    <YYqi7YMkywwjRFe5Kim>`,
+        serializeExpressionXml(b.thenVal, ctx, indent + 6),
+        `${pad}    </YYqi7YMkywwjRFe5Kim>`,
+        `${pad}  </abcde.w0ICRmEnWrLosofOMzFU>`
+      ].join("\n")).join("\n");
+
+      return [
+        `${pad}<Szzuzda1Wy8znaA6m5P>`,
+        branchXml,
+        `${pad}</Szzuzda1Wy8znaA6m5P>`,
+        `${pad}<YYqi7YMkywwjRFe5Kim>${escXml(clean)}</YYqi7YMkywwjRFe5Kim>`,
+        `${pad}<mO9gdYnZSuJR1LmL3vFI>`,
+        serializeExpressionXml(parsed.elseExpr, ctx, indent + 2),
+        `${pad}</mO9gdYnZSuJR1LmL3vFI>`
+      ].join("\n");
+    }
+
+    return [
+      `${pad}<YYqi7YMkywwjRFe5Kim>${escXml(clean)}</YYqi7YMkywwjRFe5Kim>`,
+      `${pad}<FDXD43pkpmKenzTqtw4q>`,
+      serializeExpressionXml(clean, ctx, indent + 2),
+      `${pad}</FDXD43pkpmKenzTqtw4q>`
+    ].join("\n");
+  }
+
+  function buildBlankEfmXml() {
+    return [
+      `  <KuQjagj4MdTpQIi0Ohsd>`,
+      `    <FDXD43pkpmKenzTqtw4q>`,
+      `      <abcde.yEV1PPPnPtmsoikmFtK0>`,
+      `        <Szzuzda1Wy8znaA6m5P>POWER</Szzuzda1Wy8znaA6m5P>`,
+      `        <YYqi7YMkywwjRFe5Kim>0.0</YYqi7YMkywwjRFe5Kim>`,
+      `        <mO9gdYnZSuJR1LmL3vFI>0.0</mO9gdYnZSuJR1LmL3vFI>`,
+      `        <FDXD43pkpmKenzTqtw4q>0.0</FDXD43pkpmKenzTqtw4q>`,
+      `        <ZhtdCmZro6yfqW1YjvaY>0.0</ZhtdCmZro6yfqW1YjvaY>`,
+      `        <yWmtn6d2doiKX4QxaSdU>Infinity</yWmtn6d2doiKX4QxaSdU>`,
+      `        <jbFGuZwO3YVVN4TUFxMv>100.0</jbFGuZwO3YVVN4TUFxMv>`,
+      `        <EK59Mhbt1hylyRwuMSBD>0.0</EK59Mhbt1hylyRwuMSBD>`,
+      `        <LCIws3JWF5lWCjhafOk>0.0</LCIws3JWF5lWCjhafOk>`,
+      `        <FWOWpURpNuQYsTRburJT>0.0</FWOWpURpNuQYsTRburJT>`,
+      `        <KuQjagj4MdTpQIi0Ohsd>SourcePoint</KuQjagj4MdTpQIi0Ohsd>`,
+      `        <Z0WbnSGepwFh9BHWDA0g>/org/modcs/tools/efm/images/source.png</Z0WbnSGepwFh9BHWDA0g>`,
+      `        <TdOCYFwdcKS9F2mYfYmM>SourcePoint</TdOCYFwdcKS9F2mYfYmM>`,
+      `        <JRDmRiWeIxpdA6rhseBx>true</JRDmRiWeIxpdA6rhseBx>`,
+      `      </abcde.yEV1PPPnPtmsoikmFtK0>`,
+      `      <abcde.yEV1PPPnPtmsoikmFtK0>`,
+      `        <Szzuzda1Wy8znaA6m5P>POWER</Szzuzda1Wy8znaA6m5P>`,
+      `        <YYqi7YMkywwjRFe5Kim>0.0</YYqi7YMkywwjRFe5Kim>`,
+      `        <mO9gdYnZSuJR1LmL3vFI>0.0</mO9gdYnZSuJR1LmL3vFI>`,
+      `        <FDXD43pkpmKenzTqtw4q>0.0</FDXD43pkpmKenzTqtw4q>`,
+      `        <ZhtdCmZro6yfqW1YjvaY>0.0</ZhtdCmZro6yfqW1YjvaY>`,
+      `        <yWmtn6d2doiKX4QxaSdU>Infinity</yWmtn6d2doiKX4QxaSdU>`,
+      `        <jbFGuZwO3YVVN4TUFxMv>100.0</jbFGuZwO3YVVN4TUFxMv>`,
+      `        <EK59Mhbt1hylyRwuMSBD>0.0</EK59Mhbt1hylyRwuMSBD>`,
+      `        <LCIws3JWF5lWCjhafOk>0.0</LCIws3JWF5lWCjhafOk>`,
+      `        <FWOWpURpNuQYsTRburJT>0.0</FWOWpURpNuQYsTRburJT>`,
+      `        <KuQjagj4MdTpQIi0Ohsd>TargetPoint</KuQjagj4MdTpQIi0Ohsd>`,
+      `        <Z0WbnSGepwFh9BHWDA0g>/org/modcs/tools/efm/images/target.png</Z0WbnSGepwFh9BHWDA0g>`,
+      `        <TdOCYFwdcKS9F2mYfYmM>TargetPoint</TdOCYFwdcKS9F2mYfYmM>`,
+      `        <JRDmRiWeIxpdA6rhseBx>true</JRDmRiWeIxpdA6rhseBx>`,
+      `      </abcde.yEV1PPPnPtmsoikmFtK0>`,
+      `    </FDXD43pkpmKenzTqtw4q>`,
+      `    <ZhtdCmZro6yfqW1YjvaY/>`,
+      `  </KuQjagj4MdTpQIi0Ohsd>`
+    ].join("\n");
+  }
+
+  function buildBlankNonSpnShellXml(opts) {
+    const rbdInner = opts && opts.rbdTabXml ? opts.rbdTabXml : [
+      `    <org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P>`,
+      `      <YYqi7YMkywwjRFe5Kim>`,
+      `        <mO9gdYnZSuJR1LmL3vFI/>`,
+      `        <FDXD43pkpmKenzTqtw4q class="abcde.TBaghmulxzPOSXCHYYLD">`,
+      `          <Szzuzda1Wy8znaA6m5P>b1</Szzuzda1Wy8znaA6m5P>`,
+      `          <mO9gdYnZSuJR1LmL3vFI defined-in="abcde.fRsVKai1rT1bQNjqtv8">Default</mO9gdYnZSuJR1LmL3vFI>`,
+      `          <mO9gdYnZSuJR1LmL3vFI>0.0</mO9gdYnZSuJR1LmL3vFI>`,
+      `          <FDXD43pkpmKenzTqtw4q>0.0</FDXD43pkpmKenzTqtw4q>`,
+      `          <ZhtdCmZro6yfqW1YjvaY>0.0</ZhtdCmZro6yfqW1YjvaY>`,
+      `          <yWmtn6d2doiKX4QxaSdU>false</yWmtn6d2doiKX4QxaSdU>`,
+      `          <jbFGuZwO3YVVN4TUFxMv>false</jbFGuZwO3YVVN4TUFxMv>`,
+      `          <KuQjagj4MdTpQIi0Ohsd>0.0</KuQjagj4MdTpQIi0Ohsd>`,
+      `          <Z0WbnSGepwFh9BHWDA0g>DISTRIBUTION_PARAMETERS</Z0WbnSGepwFh9BHWDA0g>`,
+      `          <sYusj2r6wxMvYMkvEV6/>`,
+      `          <ETxMy0IGUpk2glyvuaPz>true</ETxMy0IGUpk2glyvuaPz>`,
+      `          <JRDmRiWeIxpdA6rhseBx>true</JRDmRiWeIxpdA6rhseBx>`,
+      `          <WTptuas9ahyPDaSR0hMv>TIME</WTptuas9ahyPDaSR0hMv>`,
+      `          <VBsa7jvLlYcW9ov9dulQ>TIME</VBsa7jvLlYcW9ov9dulQ>`,
+      `        </FDXD43pkpmKenzTqtw4q>`,
+      `        <ZhtdCmZro6yfqW1YjvaY>RBDModel</ZhtdCmZro6yfqW1YjvaY>`,
+      `        <yWmtn6d2doiKX4QxaSdU>2</yWmtn6d2doiKX4QxaSdU>`,
+      `        <jbFGuZwO3YVVN4TUFxMv>1</jbFGuZwO3YVVN4TUFxMv>`,
+      `      </YYqi7YMkywwjRFe5Kim>`,
+      `      <mO9gdYnZSuJR1LmL3vFI class="abcde.YAwtbZU7szHnGtDiSBzq"/>`,
+      `      <Szzuzda1Wy8znaA6m5P>`,
+      `        <Szzuzda1Wy8znaA6m5P/>`,
+      `        <YYqi7YMkywwjRFe5Kim serialization="custom">`,
+      `          <java.beans.PropertyChangeSupport>`,
+      `            <default>`,
+      `              <source class="org.modcs.tools.rbd.evaluatorrbd.jbFGuZwO3YVVN4TUFxMv" reference="../../../.."/>`,
+      `              <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `            </default>`,
+      `            <null/>`,
+      `          </java.beans.PropertyChangeSupport>`,
+      `        </YYqi7YMkywwjRFe5Kim>`,
+      `      </Szzuzda1Wy8znaA6m5P>`,
+      `      <FDXD43pkpmKenzTqtw4q>RBD 1</FDXD43pkpmKenzTqtw4q>`,
+      `      <ZhtdCmZro6yfqW1YjvaY serialization="custom">`,
+      `        <java.beans.PropertyChangeSupport>`,
+      `          <default>`,
+      `            <source class="org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P" reference="../../../.."/>`,
+      `            <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `          </default>`,
+      `          <null/>`,
+      `        </java.beans.PropertyChangeSupport>`,
+      `      </ZhtdCmZro6yfqW1YjvaY>`,
+      `    </org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P>`
+    ].join("\n");
+
+    return [
+      `  <JRDmRiWeIxpdA6rhseBx>`,
+      `    <abcde.mEYOIY3xEmk9aPCXobaw>`,
+      `      <mO9gdYnZSuJR1LmL3vFI>`,
+      `        <Szzuzda1Wy8znaA6m5P>0</Szzuzda1Wy8znaA6m5P>`,
+      `        <HhsCZjrf8253pv5WNvC>0</HhsCZjrf8253pv5WNvC>`,
+      `        <YYqi7YMkywwjRFe5Kim/>`,
+      `        <mO9gdYnZSuJR1LmL3vFI/>`,
+      `        <FDXD43pkpmKenzTqtw4q/>`,
+      `        <ZhtdCmZro6yfqW1YjvaY/>`,
+      `        <ZHSH4T1GhNKCPxnUfNK9/>`,
+      `      </mO9gdYnZSuJR1LmL3vFI>`,
+      `      <FDXD43pkpmKenzTqtw4q>CTMC 1</FDXD43pkpmKenzTqtw4q>`,
+      `    </abcde.mEYOIY3xEmk9aPCXobaw>`,
+      `  </JRDmRiWeIxpdA6rhseBx>`,
+      `  <WTptuas9ahyPDaSR0hMv>`,
+      `    <abcde.PdarTobYOpQFMTTK7au0>`,
+      `      <mO9gdYnZSuJR1LmL3vFI>`,
+      `        <Szzuzda1Wy8znaA6m5P/>`,
+      `        <YYqi7YMkywwjRFe5Kim/>`,
+      `        <mO9gdYnZSuJR1LmL3vFI/>`,
+      `        <FDXD43pkpmKenzTqtw4q/>`,
+      `        <HhsCZjrf8253pv5WNvC/>`,
+      `        <yWmtn6d2doiKX4QxaSdU>0</yWmtn6d2doiKX4QxaSdU>`,
+      `        <ZHSH4T1GhNKCPxnUfNK9>0</ZHSH4T1GhNKCPxnUfNK9>`,
+      `      </mO9gdYnZSuJR1LmL3vFI>`,
+      `      <FDXD43pkpmKenzTqtw4q>DTMC 1</FDXD43pkpmKenzTqtw4q>`,
+      `    </abcde.PdarTobYOpQFMTTK7au0>`,
+      `  </WTptuas9ahyPDaSR0hMv>`,
+      `  <ZHSH4T1GhNKCPxnUfNK9>`,
+      `    <abcde.abEceqaPX5ppO7HNF9g reference="../../HhsCZjrf8253pv5WNvC"/>`,
+      `  </ZHSH4T1GhNKCPxnUfNK9>`,
+      `  <VBsa7jvLlYcW9ov9dulQ>`,
+      rbdInner,
+      `  </VBsa7jvLlYcW9ov9dulQ>`,
+      `  <M8ecLqaCFt54APVJ1zE8>`,
+      `    <abcde.TFIpVzXyaSe4VxAqGtGr>`,
+      `      <YYqi7YMkywwjRFe5Kim class="abcde.Hnfe1XidKXOayp4e45k">`,
+      `        <HhsCZjrf8253pv5WNvC/>`,
+      `        <Szzuzda1Wy8znaA6m5P/>`,
+      `        <mO9gdYnZSuJR1LmL3vFI>false</mO9gdYnZSuJR1LmL3vFI>`,
+      `        <FDXD43pkpmKenzTqtw4q>FAILURE</FDXD43pkpmKenzTqtw4q>`,
+      `        <jbFGuZwO3YVVN4TUFxMv>true</jbFGuZwO3YVVN4TUFxMv>`,
+      `        <EK59Mhbt1hylyRwuMSBD>false</EK59Mhbt1hylyRwuMSBD>`,
+      `      </YYqi7YMkywwjRFe5Kim>`,
+      `      <mO9gdYnZSuJR1LmL3vFI class="abcde.YAwtbZU7szHnGtDiSBzq"/>`,
+      `      <Szzuzda1Wy8znaA6m5P><Szzuzda1Wy8znaA6m5P/></Szzuzda1Wy8znaA6m5P>`,
+      `      <FDXD43pkpmKenzTqtw4q>FT 1</FDXD43pkpmKenzTqtw4q>`,
+      `      <yWmtn6d2doiKX4QxaSdU serialization="custom">`,
+      `        <java.beans.PropertyChangeSupport>`,
+      `          <default>`,
+      `            <source class="abcde.TFIpVzXyaSe4VxAqGtGr" reference="../../../.."/>`,
+      `            <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `          </default>`,
+      `          <null/>`,
+      `        </java.beans.PropertyChangeSupport>`,
+      `      </yWmtn6d2doiKX4QxaSdU>`,
+      `    </abcde.TFIpVzXyaSe4VxAqGtGr>`,
+      `  </M8ecLqaCFt54APVJ1zE8>`,
+      `  <appRBD reference="../VBsa7jvLlYcW9ov9dulQ/org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P"/>`,
+      `  <UsYc9TUun4dJb2WA6OvX serialization="custom">`,
+      `    <java.beans.PropertyChangeSupport>`,
+      `      <default>`,
+      `        <source class="com.local.entities.ProjectDesdac" reference="../../../.."/>`,
+      `        <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `      </default>`,
+      `      <null/>`,
+      `    </java.beans.PropertyChangeSupport>`,
+      `  </UsYc9TUun4dJb2WA6OvX>`,
+      `  <l0o119IQ3WOFMAcJrD6C reference="../M8ecLqaCFt54APVJ1zE8/abcde.TFIpVzXyaSe4VxAqGtGr"/>`
+    ].join("\n");
+  }
+
+  function exportSpnMercuryXml(ast, options = {}) {
+    const modelName = sanitizeIdent(ast.modelName || "Model", "Model");
+    const places = ast.places || [];
+    const transitions = ast.transitions || [];
+    const params = ast.parameters || [];
+    const metrics = ast.metrics || [];
+
+    // Resolve parameter values and detect INTEGER parameters (used in place tokens, priority, or static arc multiplicity)
+    const paramMap = {};
+    for (const p of params) paramMap[p.name] = String(p.value ?? "").trim();
+    const intParamSet = new Set();
+    for (const pl of places) {
+      const tok = String(pl.tokens ?? "").trim();
+      if (Object.prototype.hasOwnProperty.call(paramMap, tok)) intParamSet.add(tok);
+    }
+    for (const tr of transitions) {
+      const prio = String(tr.priority ?? "").trim();
+      if (Object.prototype.hasOwnProperty.call(paramMap, prio)) intParamSet.add(prio);
+      for (const a of [...(tr.inputs || []), ...(tr.outputs || []), ...(tr.inhibitors || [])]) {
+        const m = String(a.multiplicity ?? "").trim();
+        if (Object.prototype.hasOwnProperty.call(paramMap, m)) intParamSet.add(m);
+      }
+    }
+
+    // Build exact XStream absolute XPaths for Places, Transitions, and EDSPN root
+    // Note: XStream unmarshals strictly top-down (backward references only), so serialize active ApplicationSPN
+    // in FWOWpURpNuQYsTRburJT first, and reference it from ETxMy0IGUpk2glyvuaPz!
+    const EDSPN_PATH = "/com.local.entities.ProjectDesdac/FWOWpURpNuQYsTRburJT/ZhtdCmZro6yfqW1YjvaY";
+    const placeRefByName = {};
+    places.forEach((pl, idx) => {
+      const suffix = idx === 0 ? "" : `[${idx + 1}]`;
+      placeRefByName[pl.name] = `${EDSPN_PATH}/jbFGuZwO3YVVN4TUFxMv/abcde.A2MdclfIIoMRhyjDBH22${suffix}`;
+    });
+
+    // Compute XStream tag counts for Transition XPaths (TransitionExponential vs TransitionImmediate have distinct tags!)
+    let timedCount = 0;
+    let immCount = 0;
+    const transRefByIdx = [];
+    transitions.forEach((tr, idx) => {
+      const isImm = tr.kind === "immediate";
+      if (isImm) {
+        immCount++;
+        const suffix = immCount === 1 ? "" : `[${immCount}]`;
+        transRefByIdx[idx] = `${EDSPN_PATH}/LCIws3JWF5lWCjhafOk/abcde.s8jXmKxOtmi7wz3cqMfS${suffix}`;
+      } else {
+        timedCount++;
+        const suffix = timedCount === 1 ? "" : `[${timedCount}]`;
+        transRefByIdx[idx] = `${EDSPN_PATH}/LCIws3JWF5lWCjhafOk/abcde.D0ykUwKwqzv341NC8ghj${suffix}`;
+      }
+    });
+
+    // Normalize coordinates from MRY Studio canvas pixels -> Mercury inches (150 px/inch)
+    const rawPositions = options.positions || (ast.layout && ast.layout.nodes) || {};
+    const getPos = (kind, name, fallbackIdx) => {
+      const key = `${kind}:${name}`;
+      if (rawPositions[key] && Number.isFinite(rawPositions[key].x)) {
+        return { x: rawPositions[key].x, y: rawPositions[key].y };
+      }
+      if (Array.isArray(rawPositions[name]) && rawPositions[name].length >= 2) {
+        return { x: Number(rawPositions[name][0]), y: Number(rawPositions[name][1]) };
+      }
+      const col = fallbackIdx % 6;
+      const row = Math.floor(fallbackIdx / 6);
+      return { x: 140 + col * 190, y: 120 + row * 150 };
+    };
+
+    const allPts = [];
+    places.forEach((pl, idx) => allPts.push(getPos("P", pl.name, idx)));
+    transitions.forEach((tr, idx) => allPts.push(getPos("T", tr.name, places.length + idx)));
+    let minX = Infinity, minY = Infinity, maxY = -Infinity;
+    for (const p of allPts) {
+      if (p.x < minX) minX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+    if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxY = 400; }
+
+    // Reverse the 1.35x breathing factor on export so coordinates round-trip tightly in Mercury GUI
+    const INV_SCALE = 1 / 1.35;
+    const toMercuryPx = (pt) => ({
+      px: Math.round((pt.x - minX) * INV_SCALE + 90),
+      py: Math.round((pt.y - minY) * INV_SCALE + 80)
+    });
+
+    const ctx = { placeRefByName, intParamSet, paramMap };
+
+    // 1) Places XML + Labels
+    const labelXmls = [];
+    const placeXmls = places.map((pl, idx) => {
+      const pt = toMercuryPx(getPos("P", pl.name, idx));
+      const inX = pt.px / MERCURY_DPI_SCALE;
+      const inY = pt.py / MERCURY_DPI_SCALE;
+      const tokStr = String(pl.tokens ?? "0").trim() || "0";
+      let numTok = 0;
+      if (/^\d+$/.test(tokStr)) numTok = parseInt(tokStr, 10);
+      else if (Object.prototype.hasOwnProperty.call(paramMap, tokStr)) {
+        const parsedVal = parseInt(paramMap[tokStr], 10);
+        if (Number.isFinite(parsedVal)) numTok = parsedVal;
+      }
+
+      labelXmls.push([
+        `          <abcde.Xii9lKUsPozVtyjSrf8u>`,
+        `            <Szzuzda1Wy8znaA6m5P>${escXml(pl.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim class="java.awt.geom.Point2D$Double"><x>${inX}</x><y>${inY + 0.34}</y></YYqi7YMkywwjRFe5Kim>`,
+        `            <HhsCZjrf8253pv5WNvC>${Math.max(36, pl.name.length * 7.2)}</HhsCZjrf8253pv5WNvC>`,
+        `            <ZHSH4T1GhNKCPxnUfNK9>18.0</ZHSH4T1GhNKCPxnUfNK9>`,
+        `          </abcde.Xii9lKUsPozVtyjSrf8u>`
+      ].join("\n"));
+
+      return [
+        `          <abcde.A2MdclfIIoMRhyjDBH22>`,
+        `            <Szzuzda1Wy8znaA6m5P>${escXml(pl.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim>${numTok}</YYqi7YMkywwjRFe5Kim>`,
+        `            <mO9gdYnZSuJR1LmL3vFI>${escXml(tokStr)}</mO9gdYnZSuJR1LmL3vFI>`,
+        `            <FDXD43pkpmKenzTqtw4q class="java.awt.geom.Point2D$Double"><x>${inX}</x><y>${inY}</y></FDXD43pkpmKenzTqtw4q>`,
+        `            <ZhtdCmZro6yfqW1YjvaY class="java.awt.Point"><x>${pt.px}</x><y>${pt.py}</y></ZhtdCmZro6yfqW1YjvaY>`,
+        `            <yWmtn6d2doiKX4QxaSdU reference="${escXml(EDSPN_PATH)}"/>`,
+        `            <jbFGuZwO3YVVN4TUFxMv>${escXml(tokStr)}</jbFGuZwO3YVVN4TUFxMv>`,
+        `            <EK59Mhbt1hylyRwuMSBD></EK59Mhbt1hylyRwuMSBD>`,
+        `          </abcde.A2MdclfIIoMRhyjDBH22>`
+      ].join("\n");
+    });
+
+    // Helper for Arc XML (ArcInput / ArcOutput / ArcInhibitor)
+    const buildArcXml = (arc, arcClass, transRef, transClass) => {
+      const placeRef = placeRefByName[arc.place];
+      if (!placeRef) return "";
+      const mRaw = String(arc.multiplicity ?? "1").trim() || "1";
+      const isSimpleInt = /^\d+$/.test(mRaw);
+      const staticWeight = isSimpleInt ? parseInt(mRaw, 10) : 1;
+      const ieXml = !isSimpleInt
+        ? [
+          `              <Szzuzda1Wy8znaA6m5P>`,
+          serializeIfElseExpressionXml(mRaw, ctx, 16),
+          `              </Szzuzda1Wy8znaA6m5P>`
+        ].join("\n")
+        : "";
+      return [
+        `            <${arcClass}>`,
+        `              <Szzuzda1Wy8znaA6m5P defined-in="abcde.TdOCYFwdcKS9F2mYfYmM">12</Szzuzda1Wy8znaA6m5P>`,
+        `              <YYqi7YMkywwjRFe5Kim reference="${escXml(placeRef)}"/>`,
+        `              <mO9gdYnZSuJR1LmL3vFI>${staticWeight}</mO9gdYnZSuJR1LmL3vFI>`,
+        `              <FDXD43pkpmKenzTqtw4q class="${transClass}" reference="${escXml(transRef)}"/>`,
+        ieXml,
+        `              <ZhtdCmZro6yfqW1YjvaY/>`,
+        `            </${arcClass}>`
+      ].filter(Boolean).join("\n");
+    };
+
+    // Helper for RandomVariateGenerator XML
+    const buildRvgXml = (tr) => {
+      const isStructured = Boolean(tr.isStructuredDelay && tr.delayType && !/^Exponential$/i.test(tr.delayType));
+      const distName = isStructured ? tr.delayType : "Exponential";
+      const rvgClass = `org.modcs.tools.spn.simulator.randomvariates.${distName}RandomVariateGenerator`;
+      const paramEntries = isStructured && Array.isArray(tr.delayParams) && tr.delayParams.length > 0
+        ? tr.delayParams.map((p) => ({ key: p.key.replace(/_/g, " "), value: String(p.value ?? "1.0").trim() }))
+        : [{ key: "Mean delay", value: String(tr.delayExpr || "1.0").trim() }];
+
+      const entriesXml = paramEntries.map((pe) => {
+        const val = pe.value.replace(/^["']|["']$/g, "").trim();
+        const isPureNumber = /^[+-]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][+-]?\d+)?$/.test(val);
+        if (isPureNumber) {
+          return [
+            `                <entry>`,
+            `                  <string>${escXml(pe.key)}</string>`,
+            `                  <org.modcs.tools.spn.simulator.randomvariates.DefaulRandomParameterProvider>`,
+            `                    <Szzuzda1Wy8znaA6m5P>${parseFloat(val)}</Szzuzda1Wy8znaA6m5P>`,
+            `                  </org.modcs.tools.spn.simulator.randomvariates.DefaulRandomParameterProvider>`,
+            `                </entry>`
+          ].join("\n");
+        }
+        return [
+          `                <entry>`,
+          `                  <string>${escXml(pe.key)}</string>`,
+          `                  <org.modcs.tools.spn.simulator.randomvariates.ExpressionRandomParameterProvider>`,
+          `                    <Szzuzda1Wy8znaA6m5P>`,
+          serializeIfElseExpressionXml(val, ctx, 22),
+          `                    </Szzuzda1Wy8znaA6m5P>`,
+          `                  </org.modcs.tools.spn.simulator.randomvariates.ExpressionRandomParameterProvider>`,
+          `                </entry>`
+        ].join("\n");
+      }).join("\n");
+
+      const keysXml = paramEntries.map((pe) => `                <string>${escXml(pe.key)}</string>`).join("\n");
+      const defaultsXml = paramEntries.map(() => `                <double>0.0</double>`).join("\n");
+
+      return [
+        `            <Szzuzda1Wy8znaA6m5P class="${rvgClass}">`,
+        `              <YYqi7YMkywwjRFe5Kim>`,
+        entriesXml,
+        `              </YYqi7YMkywwjRFe5Kim>`,
+        `              <mO9gdYnZSuJR1LmL3vFI>`,
+        keysXml,
+        `              </mO9gdYnZSuJR1LmL3vFI>`,
+        `              <Szzuzda1Wy8znaA6m5P reference="../mO9gdYnZSuJR1LmL3vFI"/>`,
+        `              <ZhtdCmZro6yfqW1YjvaY>`,
+        defaultsXml,
+        `              </ZhtdCmZro6yfqW1YjvaY>`,
+        `            </Szzuzda1Wy8znaA6m5P>`
+      ].join("\n");
+    };
+
+    // 2) Transitions XML + Labels
+    const transXmls = transitions.map((tr, idx) => {
+      const isImm = tr.kind === "immediate";
+      const transClass = isImm ? "abcde.s8jXmKxOtmi7wz3cqMfS" : "abcde.D0ykUwKwqzv341NC8ghj";
+      const transRef = transRefByIdx[idx];
+      const pt = toMercuryPx(getPos("T", tr.name, places.length + idx));
+      const inX = pt.px / MERCURY_DPI_SCALE;
+      const inY = pt.py / MERCURY_DPI_SCALE;
+
+      labelXmls.push([
+        `          <abcde.Xii9lKUsPozVtyjSrf8u>`,
+        `            <Szzuzda1Wy8znaA6m5P>${escXml(tr.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim class="java.awt.geom.Point2D$Double"><x>${inX}</x><y>${inY + 0.36}</y></YYqi7YMkywwjRFe5Kim>`,
+        `            <HhsCZjrf8253pv5WNvC>${Math.max(36, tr.name.length * 7.2)}</HhsCZjrf8253pv5WNvC>`,
+        `            <ZHSH4T1GhNKCPxnUfNK9>18.0</ZHSH4T1GhNKCPxnUfNK9>`,
+        `          </abcde.Xii9lKUsPozVtyjSrf8u>`
+      ].join("\n"));
+
+      const serverEnum = /infinite/i.test(tr.serverType || "") ? "INFINITY_SERVER" : "SINGLE_SERVER";
+      const inXml = (tr.inputs || []).map((a) => buildArcXml(a, "abcde.DW9DPfrq2u1ZZdUfrvqA", transRef, transClass)).filter(Boolean).join("\n");
+      const outXml = (tr.outputs || []).map((a) => buildArcXml(a, "abcde.PZevL9oYvuu91svdaxo", transRef, transClass)).filter(Boolean).join("\n");
+      const inhXml = (tr.inhibitors || []).map((a) => buildArcXml(a, "abcde.RwrQ57wjZqQaBWp0wIU", transRef, transClass)).filter(Boolean).join("\n");
+
+      const prioInt = parseInt(tr.priority, 10);
+      const prioVal = Number.isFinite(prioInt) && prioInt > 0 ? prioInt : 1;
+      const guardStr = tr.guard ? normalizeMercuryExprString(tr.guard) : "";
+
+      if (isImm) {
+        const wRaw = String(tr.weight ?? "1.0").trim() || "1.0";
+        const wNum = parseFloat(wRaw);
+        const wNumeric = Number.isFinite(wNum) ? wNum : 1.0;
+        const guardObjXml = guardStr
+          ? `            <FDXD43pkpmKenzTqtw4q>\n${serializeLogicConditionXml(guardStr, ctx, 14)}\n            </FDXD43pkpmKenzTqtw4q>`
+          : "";
+        const weightIfXml = !Number.isFinite(wNum)
+          ? `            <ZhtdCmZro6yfqW1YjvaY>\n${serializeIfElseExpressionXml(wRaw, ctx, 14)}\n            </ZhtdCmZro6yfqW1YjvaY>`
+          : "";
+        return [
+          `          <abcde.s8jXmKxOtmi7wz3cqMfS>`,
+          `            <Szzuzda1Wy8znaA6m5P defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">${escXml(tr.name)}</Szzuzda1Wy8znaA6m5P>`,
+          `            <YYqi7YMkywwjRFe5Kim defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">SINGLE_SERVER</YYqi7YMkywwjRFe5Kim>`,
+          `            <mO9gdYnZSuJR1LmL3vFI defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">RACE_WITH_ENABLING_MEMORY</mO9gdYnZSuJR1LmL3vFI>`,
+          `            <FDXD43pkpmKenzTqtw4q defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">false</FDXD43pkpmKenzTqtw4q>`,
+          `            <yWmtn6d2doiKX4QxaSdU defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">${inXml ? "\n" + inXml + "\n            " : ""}</yWmtn6d2doiKX4QxaSdU>`,
+          `            <jbFGuZwO3YVVN4TUFxMv>${outXml ? "\n" + outXml + "\n            " : ""}</jbFGuZwO3YVVN4TUFxMv>`,
+          inhXml ? `            <EK59Mhbt1hylyRwuMSBD>\n${inhXml}\n            </EK59Mhbt1hylyRwuMSBD>` : `            <EK59Mhbt1hylyRwuMSBD/>`,
+          `            <LCIws3JWF5lWCjhafOk class="java.awt.geom.Point2D$Double"><x>${inX}</x><y>${inY}</y></LCIws3JWF5lWCjhafOk>`,
+          `            <KuQjagj4MdTpQIi0Ohsd>10.0</KuQjagj4MdTpQIi0Ohsd>`,
+          `            <Z0WbnSGepwFh9BHWDA0g>40.0</Z0WbnSGepwFh9BHWDA0g>`,
+          `            <TdOCYFwdcKS9F2mYfYmM>0</TdOCYFwdcKS9F2mYfYmM>`,
+          `            <Szzuzda1Wy8znaA6m5P>${prioVal}</Szzuzda1Wy8znaA6m5P>`,
+          !Number.isFinite(wNum) ? `            <YYqi7YMkywwjRFe5Kim>${escXml(wRaw)}</YYqi7YMkywwjRFe5Kim>` : "",
+          `            <mO9gdYnZSuJR1LmL3vFI>${wNumeric}</mO9gdYnZSuJR1LmL3vFI>`,
+          guardObjXml,
+          weightIfXml,
+          guardStr ? `            <yWmtn6d2doiKX4QxaSdU>${escXml(guardStr)}</yWmtn6d2doiKX4QxaSdU>` : "",
+          `          </abcde.s8jXmKxOtmi7wz3cqMfS>`
+        ].filter(Boolean).join("\n");
+      }
+
+      const guardObjXml = guardStr
+        ? `            <mO9gdYnZSuJR1LmL3vFI>\n${serializeLogicConditionXml(guardStr, ctx, 14)}\n            </mO9gdYnZSuJR1LmL3vFI>`
+        : "";
+      return [
+        `          <abcde.D0ykUwKwqzv341NC8ghj>`,
+        `            <Szzuzda1Wy8znaA6m5P defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">${escXml(tr.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">${serverEnum}</YYqi7YMkywwjRFe5Kim>`,
+        `            <mO9gdYnZSuJR1LmL3vFI defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">RACE_WITH_ENABLING_MEMORY</mO9gdYnZSuJR1LmL3vFI>`,
+        `            <FDXD43pkpmKenzTqtw4q defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">false</FDXD43pkpmKenzTqtw4q>`,
+        `            <ZhtdCmZro6yfqW1YjvaY defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ"/>`,
+        `            <yWmtn6d2doiKX4QxaSdU defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ">${inXml ? "\n" + inXml + "\n            " : ""}</yWmtn6d2doiKX4QxaSdU>`,
+        `            <jbFGuZwO3YVVN4TUFxMv>${outXml ? "\n" + outXml + "\n            " : ""}</jbFGuZwO3YVVN4TUFxMv>`,
+        inhXml ? `            <EK59Mhbt1hylyRwuMSBD>\n${inhXml}\n            </EK59Mhbt1hylyRwuMSBD>` : `            <EK59Mhbt1hylyRwuMSBD/>`,
+        `            <LCIws3JWF5lWCjhafOk class="java.awt.geom.Point2D$Double"><x>${inX}</x><y>${inY}</y></LCIws3JWF5lWCjhafOk>`,
+        `            <KuQjagj4MdTpQIi0Ohsd>20.0</KuQjagj4MdTpQIi0Ohsd>`,
+        `            <Z0WbnSGepwFh9BHWDA0g>40.0</Z0WbnSGepwFh9BHWDA0g>`,
+        `            <TdOCYFwdcKS9F2mYfYmM>0</TdOCYFwdcKS9F2mYfYmM>`,
+        buildRvgXml(tr),
+        guardObjXml,
+        `            <FDXD43pkpmKenzTqtw4q>${escXml(guardStr)}</FDXD43pkpmKenzTqtw4q>`,
+        `            <ZhtdCmZro6yfqW1YjvaY>${prioVal}</ZhtdCmZro6yfqW1YjvaY>`,
+        `          </abcde.D0ykUwKwqzv341NC8ghj>`
+      ].filter(Boolean).join("\n");
+    });
+
+    // 3) Metrics (RewardMeasure) & Parameters (Definition) positioned neatly below diagram
+    const baseRowIn = ((maxY - minY) * INV_SCALE + 170) / MERCURY_DPI_SCALE;
+    const paramXmls = params.map((p, idx) => {
+      const pType = intParamSet.has(p.name) ? "INTEGER" : "DOUBLE";
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const px = 0.55 + col * 3.0;
+      const py = baseRowIn + row * 0.22;
+      return [
+        `          <abcde.jUXk7RQuOGb3SdQtr4pr>`,
+        `            <Szzuzda1Wy8znaA6m5P>${escXml(p.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim>${pType}</YYqi7YMkywwjRFe5Kim>`,
+        `            <mO9gdYnZSuJR1LmL3vFI>${escXml(String(p.value ?? "0").trim())}</mO9gdYnZSuJR1LmL3vFI>`,
+        `            <FDXD43pkpmKenzTqtw4q class="java.awt.geom.Point2D$Double"><x>${px}</x><y>${py}</y></FDXD43pkpmKenzTqtw4q>`,
+        `            <ZhtdCmZro6yfqW1YjvaY/>`,
+        `          </abcde.jUXk7RQuOGb3SdQtr4pr>`
+      ].join("\n");
+    });
+
+    const metricStartIn = baseRowIn + Math.ceil(params.length / 2) * 0.22 + 0.35;
+    const metricXmls = metrics.map((m, idx) => {
+      const mExpr = normalizeMercuryExprString(m.expression || m.raw || "");
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const mx = 0.55 + col * 3.0;
+      const my = metricStartIn + row * 0.22;
+      return [
+        `          <abcde.EUvYgVl5kneaSPSsWHDb>`,
+        `            <Szzuzda1Wy8znaA6m5P>${escXml(m.name)}</Szzuzda1Wy8znaA6m5P>`,
+        `            <YYqi7YMkywwjRFe5Kim>`,
+        serializeExpressionXml(mExpr, ctx, 14),
+        `            </YYqi7YMkywwjRFe5Kim>`,
+        `            <mO9gdYnZSuJR1LmL3vFI>${escXml(mExpr)}</mO9gdYnZSuJR1LmL3vFI>`,
+        `            <FDXD43pkpmKenzTqtw4q>0.0</FDXD43pkpmKenzTqtw4q>`,
+        `            <ZhtdCmZro6yfqW1YjvaY class="java.awt.geom.Point2D$Double"><x>${mx}</x><y>${my}</y></ZhtdCmZro6yfqW1YjvaY>`,
+        `          </abcde.EUvYgVl5kneaSPSsWHDb>`
+      ].join("\n");
+    });
+
+    return [
+      `<com.local.entities.ProjectDesdac>`,
+      `  <mO9gdYnZSuJR1LmL3vFI>true</mO9gdYnZSuJR1LmL3vFI>`,
+      `  <FDXD43pkpmKenzTqtw4q>${escXml(modelName)}</FDXD43pkpmKenzTqtw4q>`,
+      `  <ZhtdCmZro6yfqW1YjvaY>6.2</ZhtdCmZro6yfqW1YjvaY>`,
+      `  <FWOWpURpNuQYsTRburJT>`,
+      `    <ZhtdCmZro6yfqW1YjvaY>`,
+      `      <Szzuzda1Wy8znaA6m5P>${places.length}</Szzuzda1Wy8znaA6m5P>`,
+      `      <YYqi7YMkywwjRFe5Kim>${transitions.length}</YYqi7YMkywwjRFe5Kim>`,
+      `      <mO9gdYnZSuJR1LmL3vFI>0</mO9gdYnZSuJR1LmL3vFI>`,
+      `      <FDXD43pkpmKenzTqtw4q>${metrics.length}</FDXD43pkpmKenzTqtw4q>`,
+      `      <ZhtdCmZro6yfqW1YjvaY>${params.length}</ZhtdCmZro6yfqW1YjvaY>`,
+      `      <HhsCZjrf8253pv5WNvC>0</HhsCZjrf8253pv5WNvC>`,
+      `      <jbFGuZwO3YVVN4TUFxMv>`,
+      placeXmls.join("\n"),
+      `      </jbFGuZwO3YVVN4TUFxMv>`,
+      `      <EK59Mhbt1hylyRwuMSBD/>`,
+      `      <LCIws3JWF5lWCjhafOk>`,
+      transXmls.join("\n"),
+      `      </LCIws3JWF5lWCjhafOk>`,
+      `      <FWOWpURpNuQYsTRburJT>`,
+      labelXmls.join("\n"),
+      `      </FWOWpURpNuQYsTRburJT>`,
+      `      <KuQjagj4MdTpQIi0Ohsd>`,
+      metricXmls.join("\n"),
+      `      </KuQjagj4MdTpQIi0Ohsd>`,
+      `      <Z0WbnSGepwFh9BHWDA0g>`,
+      paramXmls.join("\n"),
+      `      </Z0WbnSGepwFh9BHWDA0g>`,
+      `      <ZHSH4T1GhNKCPxnUfNK9/>`,
+      `    </ZhtdCmZro6yfqW1YjvaY>`,
+      `    <yWmtn6d2doiKX4QxaSdU>SPN 1</yWmtn6d2doiKX4QxaSdU>`,
+      `  </FWOWpURpNuQYsTRburJT>`,
+      buildBlankEfmXml(),
+      `  <Z0WbnSGepwFh9BHWDA0g/>`,
+      `  <TdOCYFwdcKS9F2mYfYmM/>`,
+      `  <HhsCZjrf8253pv5WNvC>`,
+      `    <fDk4K6eOk0slPfSPzYgs><HhsCZjrf8253pv5WNvC/><ZHSH4T1GhNKCPxnUfNK9/><fDk4K6eOk0slPfSPzYgs/></fDk4K6eOk0slPfSPzYgs>`,
+      `    <ugfrhTuaOrL7RE6r5FKR>ET 1</ugfrhTuaOrL7RE6r5FKR>`,
+      `  </HhsCZjrf8253pv5WNvC>`,
+      `  <ETxMy0IGUpk2glyvuaPz>`,
+      `    <abcde.hDGieznhZjSwv9C0Wu2I reference="../../FWOWpURpNuQYsTRburJT"/>`,
+      `  </ETxMy0IGUpk2glyvuaPz>`,
+      buildBlankNonSpnShellXml(),
+      `</com.local.entities.ProjectDesdac>`
+    ].join("\n") + "\n";
+  }
+
+  function exportRbdMercuryXml(ast) {
+    const modelName = sanitizeIdent(ast.modelName || "RBDModel", "RBDModel");
+    const paramMap = {};
+    for (const p of ast.parameters || []) paramMap[p.name] = parseFloat(p.value);
+
+    const resolveNum = (raw, fallback) => {
+      const s = String(raw ?? "").trim();
+      if (!s) return fallback;
+      if (Object.prototype.hasOwnProperty.call(paramMap, s) && Number.isFinite(paramMap[s])) return paramMap[s];
+      const n = parseFloat(s);
+      return Number.isFinite(n) ? n : fallback;
+    };
+
+    const blockMap = {};
+    for (const b of ast.blocks || []) blockMap[b.name] = b;
+    const groupMap = {};
+    for (const g of ast.groups || []) groupMap[g.name] = g;
+
+    const topName = ast.top || (ast.groups && ast.groups.length > 0 ? ast.groups[ast.groups.length - 1].name : (ast.blocks && ast.blocks[0] ? ast.blocks[0].name : "b1"));
+
+    function buildRbdNodeXml(name, tagName, parentRef, parentClass, indent) {
+      const pad = " ".repeat(indent);
+      const b = blockMap[name];
+      const g = groupMap[name];
+
+      if (b) {
+        const mttf = resolveNum(b.mttf, 1000);
+        const mttr = resolveNum(b.mttr, 0);
+        const failRate = mttf > 0 ? 1 / mttf : 0;
+        const repRate = mttr > 0 ? 1 / mttr : 0;
+        const openTag = tagName === "FDXD43pkpmKenzTqtw4q"
+          ? `<FDXD43pkpmKenzTqtw4q class="abcde.TBaghmulxzPOSXCHYYLD">`
+          : `<abcde.TBaghmulxzPOSXCHYYLD>`;
+        const closeTag = tagName === "FDXD43pkpmKenzTqtw4q" ? `</FDXD43pkpmKenzTqtw4q>` : `</abcde.TBaghmulxzPOSXCHYYLD>`;
+        const parentXml = parentRef ? `\n${pad}  <YYqi7YMkywwjRFe5Kim class="${parentClass}" reference="${escXml(parentRef)}"/>` : "";
+        return [
+          `${pad}${openTag}`,
+          `${pad}  <Szzuzda1Wy8znaA6m5P>${escXml(b.name)}</Szzuzda1Wy8znaA6m5P>${parentXml}`,
+          `${pad}  <mO9gdYnZSuJR1LmL3vFI defined-in="abcde.fRsVKai1rT1bQNjqtv8">Default</mO9gdYnZSuJR1LmL3vFI>`,
+          `${pad}  <mO9gdYnZSuJR1LmL3vFI>${failRate}</mO9gdYnZSuJR1LmL3vFI>`,
+          `${pad}  <FDXD43pkpmKenzTqtw4q>${repRate}</FDXD43pkpmKenzTqtw4q>`,
+          `${pad}  <ZhtdCmZro6yfqW1YjvaY>0.0</ZhtdCmZro6yfqW1YjvaY>`,
+          `${pad}  <yWmtn6d2doiKX4QxaSdU>${failRate > 0 ? "true" : "false"}</yWmtn6d2doiKX4QxaSdU>`,
+          `${pad}  <jbFGuZwO3YVVN4TUFxMv>${repRate > 0 ? "true" : "false"}</jbFGuZwO3YVVN4TUFxMv>`,
+          `${pad}  <KuQjagj4MdTpQIi0Ohsd>${failRate}</KuQjagj4MdTpQIi0Ohsd>`,
+          `${pad}  <Z0WbnSGepwFh9BHWDA0g>DISTRIBUTION_PARAMETERS</Z0WbnSGepwFh9BHWDA0g>`,
+          `${pad}  <sYusj2r6wxMvYMkvEV6/>`,
+          `${pad}  <ETxMy0IGUpk2glyvuaPz>true</ETxMy0IGUpk2glyvuaPz>`,
+          `${pad}  <JRDmRiWeIxpdA6rhseBx>true</JRDmRiWeIxpdA6rhseBx>`,
+          `${pad}  <WTptuas9ahyPDaSR0hMv>RATE</WTptuas9ahyPDaSR0hMv>`,
+          `${pad}  <VBsa7jvLlYcW9ov9dulQ>RATE</VBsa7jvLlYcW9ov9dulQ>`,
+          `${pad}${closeTag}`
+        ].join("\n");
+      }
+
+      if (g) {
+        const cls = g.kind === "parallel" ? "abcde.y66BLG0O5FLS6TJEIW0" : "abcde.VtJlxMVGbWiWFXjLa9Z";
+        const openTag = tagName === "FDXD43pkpmKenzTqtw4q"
+          ? `<FDXD43pkpmKenzTqtw4q class="${cls}">`
+          : `<${cls}>`;
+        const closeTag = tagName === "FDXD43pkpmKenzTqtw4q" ? `</FDXD43pkpmKenzTqtw4q>` : `</${cls}>`;
+        const parentXml = parentRef ? `\n${pad}  <YYqi7YMkywwjRFe5Kim class="${parentClass}" reference="${escXml(parentRef)}"/>` : "";
+        const childrenXml = (g.children || []).map((ch) => buildRbdNodeXml(ch, "child", "../../..", cls, indent + 4)).filter(Boolean).join("\n");
+        return [
+          `${pad}${openTag}`,
+          `${pad}  <Szzuzda1Wy8znaA6m5P>${escXml(g.name)}</Szzuzda1Wy8znaA6m5P>${parentXml}`,
+          `${pad}  <mO9gdYnZSuJR1LmL3vFI defined-in="abcde.fRsVKai1rT1bQNjqtv8">Default</mO9gdYnZSuJR1LmL3vFI>`,
+          `${pad}  <mO9gdYnZSuJR1LmL3vFI>`,
+          childrenXml,
+          `${pad}  </mO9gdYnZSuJR1LmL3vFI>`,
+          `${pad}${closeTag}`
+        ].join("\n");
+      }
+      return "";
+    }
+
+    const rbdTabXml = [
+      `    <org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P>`,
+      `      <YYqi7YMkywwjRFe5Kim>`,
+      `        <mO9gdYnZSuJR1LmL3vFI/>`,
+      buildRbdNodeXml(topName, "FDXD43pkpmKenzTqtw4q", null, null, 8),
+      `        <ZhtdCmZro6yfqW1YjvaY>${escXml(modelName)}</ZhtdCmZro6yfqW1YjvaY>`,
+      `        <yWmtn6d2doiKX4QxaSdU>2</yWmtn6d2doiKX4QxaSdU>`,
+      `        <jbFGuZwO3YVVN4TUFxMv>1</jbFGuZwO3YVVN4TUFxMv>`,
+      `      </YYqi7YMkywwjRFe5Kim>`,
+      `      <mO9gdYnZSuJR1LmL3vFI class="abcde.YAwtbZU7szHnGtDiSBzq"/>`,
+      `      <Szzuzda1Wy8znaA6m5P>`,
+      `        <Szzuzda1Wy8znaA6m5P/>`,
+      `        <YYqi7YMkywwjRFe5Kim serialization="custom">`,
+      `          <java.beans.PropertyChangeSupport>`,
+      `            <default>`,
+      `              <source class="org.modcs.tools.rbd.evaluatorrbd.jbFGuZwO3YVVN4TUFxMv" reference="../../../.."/>`,
+      `              <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `            </default>`,
+      `            <null/>`,
+      `          </java.beans.PropertyChangeSupport>`,
+      `        </YYqi7YMkywwjRFe5Kim>`,
+      `      </Szzuzda1Wy8znaA6m5P>`,
+      `      <FDXD43pkpmKenzTqtw4q>RBD 1</FDXD43pkpmKenzTqtw4q>`,
+      `      <ZhtdCmZro6yfqW1YjvaY serialization="custom">`,
+      `        <java.beans.PropertyChangeSupport>`,
+      `          <default>`,
+      `            <source class="org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P" reference="../../../.."/>`,
+      `            <propertyChangeSupportSerializedDataVersion>2</propertyChangeSupportSerializedDataVersion>`,
+      `          </default>`,
+      `          <null/>`,
+      `        </java.beans.PropertyChangeSupport>`,
+      `      </ZhtdCmZro6yfqW1YjvaY>`,
+      `    </org.modcs.tools.rbd.evaluatorrbd.Szzuzda1Wy8znaA6m5P>`
+    ].join("\n");
+
+    return [
+      `<com.local.entities.ProjectDesdac>`,
+      `  <mO9gdYnZSuJR1LmL3vFI>true</mO9gdYnZSuJR1LmL3vFI>`,
+      `  <FDXD43pkpmKenzTqtw4q>${escXml(modelName)}</FDXD43pkpmKenzTqtw4q>`,
+      `  <ZhtdCmZro6yfqW1YjvaY>6.2</ZhtdCmZro6yfqW1YjvaY>`,
+      `  <FWOWpURpNuQYsTRburJT/>`,
+      buildBlankEfmXml(),
+      `  <Z0WbnSGepwFh9BHWDA0g/>`,
+      `  <TdOCYFwdcKS9F2mYfYmM/>`,
+      `  <HhsCZjrf8253pv5WNvC>`,
+      `    <fDk4K6eOk0slPfSPzYgs><HhsCZjrf8253pv5WNvC/><ZHSH4T1GhNKCPxnUfNK9/><fDk4K6eOk0slPfSPzYgs/></fDk4K6eOk0slPfSPzYgs>`,
+      `    <ugfrhTuaOrL7RE6r5FKR>ET 1</ugfrhTuaOrL7RE6r5FKR>`,
+      `  </HhsCZjrf8253pv5WNvC>`,
+      `  <ETxMy0IGUpk2glyvuaPz>`,
+      `    <abcde.hDGieznhZjSwv9C0Wu2I>`,
+      `      <ZhtdCmZro6yfqW1YjvaY>`,
+      `        <Szzuzda1Wy8znaA6m5P>0</Szzuzda1Wy8znaA6m5P>`,
+      `        <YYqi7YMkywwjRFe5Kim>0</YYqi7YMkywwjRFe5Kim>`,
+      `        <mO9gdYnZSuJR1LmL3vFI>0</mO9gdYnZSuJR1LmL3vFI>`,
+      `        <FDXD43pkpmKenzTqtw4q>0</FDXD43pkpmKenzTqtw4q>`,
+      `        <ZhtdCmZro6yfqW1YjvaY>0</ZhtdCmZro6yfqW1YjvaY>`,
+      `        <HhsCZjrf8253pv5WNvC>0</HhsCZjrf8253pv5WNvC>`,
+      `        <jbFGuZwO3YVVN4TUFxMv/>`,
+      `        <EK59Mhbt1hylyRwuMSBD/>`,
+      `        <LCIws3JWF5lWCjhafOk/>`,
+      `        <FWOWpURpNuQYsTRburJT/>`,
+      `        <KuQjagj4MdTpQIi0Ohsd/>`,
+      `        <Z0WbnSGepwFh9BHWDA0g/>`,
+      `        <ZHSH4T1GhNKCPxnUfNK9/>`,
+      `      </ZhtdCmZro6yfqW1YjvaY>`,
+      `      <yWmtn6d2doiKX4QxaSdU>SPN 1</yWmtn6d2doiKX4QxaSdU>`,
+      `    </abcde.hDGieznhZjSwv9C0Wu2I>`,
+      `  </ETxMy0IGUpk2glyvuaPz>`,
+      buildBlankNonSpnShellXml({ rbdTabXml }),
+      `</com.local.entities.ProjectDesdac>`
+    ].join("\n") + "\n";
+  }
+
+  function exportMercuryXml(ast, options = {}) {
+    if (!ast) throw new Error("AST ausente para exportação Mercury XML.");
+    if (ast.modelType === "RBD") {
+      return exportRbdMercuryXml(ast, options);
+    }
+    return exportSpnMercuryXml(ast, options);
+  }
+
   return {
     importMercuryXml,
+    exportMercuryXml,
     isMercuryXmlFilename,
     isZipBytes,
     extractMercuryXmlText,

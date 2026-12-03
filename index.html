@@ -6,7 +6,7 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -150,7 +150,7 @@
       </button>
 
       <div class="dropdown-wrap">
-        <button class="btn primary" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="Exportar arquivo .mry, SVG vetorial ou PNG">
+        <button class="btn primary" id="btnExportMenu" aria-haspopup="menu" aria-expanded="false" title="Exportar .mry, Projeto Mercury (.xml), SVG vetorial ou PNG">
           <svg viewBox="0 0 18 18" fill="none" class="btn-ico"><path d="M9 3V11.2M9 11.2L5.8 8M9 11.2L12.2 8M3.5 13.2V14.2C3.5 14.7 3.9 15.1 4.4 15.1H13.6C14.1 15.1 14.5 14.7 14.5 14.2V13.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span class="lbl-sm">Exportar</span>
           <span class="caret" aria-hidden="true">▾</span>
@@ -159,6 +159,10 @@
           <button class="menu-item" id="btnExportMry" role="menuitem">
             <strong>Baixar .mry</strong>
             <span>UTF-8 sem BOM, pronto para Mercury CLI</span>
+          </button>
+          <button class="menu-item" id="btnExportXml" role="menuitem">
+            <strong>Exportar Projeto Mercury (.xml)</strong>
+            <span>Abre direto na GUI do Mercury 6.x / 7.0 com posições</span>
           </button>
           <button class="menu-item" id="btnExportSvg" role="menuitem">
             <strong>Exportar SVG vetorial</strong>
@@ -404,14 +408,14 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=10"></script>
-  <script src="mercury-xml.js?v=10"></script>
-  <script src="presets.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="mry-core.js?v=11"></script>
+  <script src="mercury-xml.js?v=11"></script>
+  <script src="presets.js?v=11"></script>
+  <script src="app.js?v=11"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=10").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=11").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
