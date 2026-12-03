@@ -50,6 +50,8 @@ node export_svg.js modelo.mry saida.svg [--ieee] [--mirrors] [--labels=tag|summa
 | `Shift` + arrastar | Trava movimento no eixo horizontal ou vertical |
 | `Ctrl` + arrastar | Move elemento entre Áreas visuais |
 | `Alt` + arrastar | Clona elemento (ou bloco multi-selecionado + arcos internos) |
+| `Scroll` / `Shift + Scroll` | Navega (pan) vertical/horizontalmente pelo canvas |
+| `Ctrl + Scroll` / Pinça (touchpad) | Zoom suave ancorado no cursor |
 | `Espaço` + arrastar / botão do meio | Pan da câmera |
 
 ---

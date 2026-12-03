@@ -6,7 +6,7 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=7" />
+  <link rel="stylesheet" href="styles.css?v=8" />
 </head>
 <body>
   <header class="topbar" role="banner">
@@ -264,7 +264,7 @@
         <div class="svg-stage" id="svgStage">
           <svg id="spnSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagrama editável do modelo Mercury"></svg>
           <div class="canvas-hint" id="canvasHint">
-            Arraste no vazio: seleção em caixa • Duplo-clique numa seta: criar ponto de inflexão • Espaço: Pan
+            Scroll: navegar • Ctrl+Scroll / Pinça: zoom • Duplo-clique numa seta: ponto de inflexão • Espaço: Pan
           </div>
           <div class="canvas-legend-overlay" id="legendOverlay" style="display:none;"></div>
 
@@ -402,14 +402,14 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=7"></script>
-  <script src="mercury-xml.js?v=7"></script>
-  <script src="presets.js?v=7"></script>
-  <script src="app.js?v=7"></script>
+  <script src="mry-core.js?v=8"></script>
+  <script src="mercury-xml.js?v=8"></script>
+  <script src="presets.js?v=8"></script>
+  <script src="app.js?v=8"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=7").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=8").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });

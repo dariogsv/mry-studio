@@ -969,7 +969,7 @@
     } else if (state.multiSelected.length > 0) {
       dom.canvasHint.textContent = `${state.multiSelected.length} itens selecionados: Arraste para mover (Shift reto, Ctrl p/ Área, Alt clonar bloco) • Del apaga todos`;
     } else if (state.activeTool === "select") {
-      dom.canvasHint.textContent = "Arraste no vazio: caixa de seleção | Espaço/Botão meio: Pan | Clique rápido: conectar | Segurar: mover";
+      dom.canvasHint.textContent = "Scroll: navegar (Shift+Scroll horizontal) | Ctrl+Scroll / Pinça: zoom | Arraste no vazio: seleção";
     }
   }
 
@@ -2971,10 +2971,70 @@
 
   dom.svgStage.addEventListener("wheel", (e) => {
     e.preventDefault();
-    const factor = e.deltaY > 0 ? 1.12 : 0.89;
+    if (state.cameraAnimFrame) {
+      cancelAnimationFrame(state.cameraAnimFrame);
+      state.cameraAnimFrame = null;
+    }
+
+    // Normalize wheel deltas across pixel / line / page modes
+    const modeScale = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1;
+    let dx = (e.deltaX || 0) * modeScale;
+    let dy = (e.deltaY || 0) * modeScale;
+
+    // Figma-style navigation:
+    //   Ctrl+Scroll / Cmd+Scroll / Touchpad Pinch (browsers set ctrlKey=true on pinch) -> Zoom anchored at cursor
+    //   Plain Scroll (or Shift+Scroll for horizontal mouse pan) -> Pan / Navigate canvas
+    if (e.ctrlKey || e.metaKey) {
+      const sensitivity = Math.abs(dy) >= 40 ? 0.0014 : 0.008;
+      const factor = Math.max(0.75, Math.min(1.35, Math.exp(dy * sensitivity)));
+      const pt = clientToSvg(e.clientX, e.clientY);
+      const minScale = Math.max(240 / state.view.w, 160 / state.view.h);
+      const maxScale = Math.min(8000 / state.view.w, 5500 / state.view.h);
+      const clampedFactor = Math.max(minScale, Math.min(maxScale, factor));
+      const newW = state.view.w * clampedFactor;
+      const newH = state.view.h * clampedFactor;
+      const rx = (pt.x - state.view.x) / state.view.w;
+      const ry = (pt.y - state.view.y) / state.view.h;
+      state.view.x = pt.x - rx * newW;
+      state.view.y = pt.y - ry * newH;
+      state.view.w = newW;
+      state.view.h = newH;
+      dom.svg.setAttribute("viewBox", `${state.view.x} ${state.view.y} ${state.view.w} ${state.view.h}`);
+      scheduleAutosave();
+      return;
+    }
+
+    // Standard mouse horizontal pan with Shift + vertical wheel
+    if (e.shiftKey && Math.abs(dx) < Math.abs(dy)) {
+      dx = dy;
+      dy = 0;
+    }
+
+    const rect = dom.svg.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      state.view.x += (dx / rect.width) * state.view.w;
+      state.view.y += (dy / rect.height) * state.view.h;
+      dom.svg.setAttribute("viewBox", `${state.view.x} ${state.view.y} ${state.view.w} ${state.view.h}`);
+      scheduleAutosave();
+    }
+  }, { passive: false });
+
+  // Safari macOS desktop trackpad pinch gesture fallback
+  let safariGestureBase = null;
+  dom.svgStage.addEventListener("gesturestart", (e) => {
+    e.preventDefault();
+    safariGestureBase = { w: state.view.w, h: state.view.h, x: state.view.x, y: state.view.y };
+  }, { passive: false });
+  dom.svgStage.addEventListener("gesturechange", (e) => {
+    if (!safariGestureBase || !e.scale) return;
+    e.preventDefault();
+    const factor = 1 / e.scale;
     const pt = clientToSvg(e.clientX, e.clientY);
-    const newW = Math.max(240, Math.min(8000, state.view.w * factor));
-    const newH = Math.max(160, Math.min(5500, state.view.h * factor));
+    const minScale = Math.max(240 / safariGestureBase.w, 160 / safariGestureBase.h);
+    const maxScale = Math.min(8000 / safariGestureBase.w, 5500 / safariGestureBase.h);
+    const clampedFactor = Math.max(minScale, Math.min(maxScale, factor));
+    const newW = safariGestureBase.w * clampedFactor;
+    const newH = safariGestureBase.h * clampedFactor;
     const rx = (pt.x - state.view.x) / state.view.w;
     const ry = (pt.y - state.view.y) / state.view.h;
     state.view.x = pt.x - rx * newW;
@@ -2983,6 +3043,10 @@
     state.view.h = newH;
     dom.svg.setAttribute("viewBox", `${state.view.x} ${state.view.y} ${state.view.w} ${state.view.h}`);
   }, { passive: false });
+  dom.svgStage.addEventListener("gestureend", () => {
+    safariGestureBase = null;
+    scheduleAutosave();
+  });
 
   function uniqueName(prefix, existing) {
     let idx = 1;
