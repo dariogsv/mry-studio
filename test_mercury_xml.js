@@ -233,6 +233,9 @@ const SAMPLE_SPN_XML = `<com.local.entities.ProjectDesdac>
   const expSpnXml = MercuryXml.exportMercuryXml(spnAst);
   assert.ok(expSpnXml.includes("<com.local.entities.ProjectDesdac>"), "Exported SPN XML missing root");
   assert.ok(expSpnXml.includes('defined-in="abcde.HsEpPsQMaYq5MsDD3JIJ"'), "Exported SPN XML missing shadowed base defined-in");
+  assert.ok(!/<abcde\.(DW9DPfrq2u1ZZdUfrvqA|PZevL9oYvuu91svdaxo|RwrQ57wjZqQaBWp0wIU)>[\s\S]*?<ZhtdCmZro6yfqW1YjvaY\/>[\s\S]*?<\/abcde\.\1>/.test(expSpnXml), "Empty arc points list causes JGraph IndexOutOfBoundsException in Mercury GUI");
+  assert.ok(expSpnXml.includes("&lt;mxGraphModel&gt;"), "ET tab mxGraphModel missing for Mercury GUI");
+  assert.ok(expSpnXml.includes("<ZhtdCmZro6yfqW1YjvaY>&lt;list/&gt;</ZhtdCmZro6yfqW1YjvaY>"), "CTMC/DTMC empty JGraph list missing for Mercury GUI");
   const reimpSpn = await MercuryXml.importMercuryXml(expSpnXml, { mryCore: MryCore });
   assert.strictEqual(reimpSpn.ok, true, "SPN export->import failed: " + reimpSpn.error);
   assert.strictEqual(reimpSpn.stats.places, 3);
