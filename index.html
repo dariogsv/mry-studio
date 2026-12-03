@@ -6,7 +6,7 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=9" />
+  <link rel="stylesheet" href="styles.css?v=10" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -404,14 +404,14 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=9"></script>
-  <script src="mercury-xml.js?v=9"></script>
-  <script src="presets.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="mry-core.js?v=10"></script>
+  <script src="mercury-xml.js?v=10"></script>
+  <script src="presets.js?v=10"></script>
+  <script src="app.js?v=10"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=9").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=10").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });

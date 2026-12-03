@@ -6731,6 +6731,20 @@
     }
   });
 
+  // Show sleek scrollbar thumb only while actively scrolling a container (auto-hides 750ms after idle)
+  const scrollHideTimers = new WeakMap();
+  document.addEventListener("scroll", (e) => {
+    const el = e.target;
+    if (!el || el.nodeType !== 1 || !el.classList) return;
+    el.classList.add("is-scrolling");
+    const prev = scrollHideTimers.get(el);
+    if (prev) clearTimeout(prev);
+    scrollHideTimers.set(el, setTimeout(() => {
+      el.classList.remove("is-scrolling");
+      scrollHideTimers.delete(el);
+    }, 750));
+  }, true);
+
   // Boot: default to VS Code Zen Split (Code + Editable Diagram Preview) on desktop
   if (window.innerWidth < 900 && dom.legendOverlay) {
     dom.legendOverlay.dataset.collapsed = "1";

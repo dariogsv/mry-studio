@@ -61,6 +61,35 @@ body {
   outline-offset: 1px;
 }
 
+/* Auto-hiding ultra-slim scrollbars (invisible when idle, visible only while scrolling or grabbing thumb) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*.is-scrolling {
+  scrollbar-color: rgba(161, 161, 170, 0.42) transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+  background: transparent;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+*.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.42);
+}
+*::-webkit-scrollbar-thumb:hover,
+*.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.68);
+}
+
 /* ==========================================================================
    SINGLE SLIM 40PX TOPBAR (FIGMA / VS CODE ZEN CHROME)
    ========================================================================== */
@@ -822,7 +851,7 @@ body.is-resizing { user-select: none; }
   border: none;
   border-radius: 0;
 }
-#mryHighlight { pointer-events: none; background: var(--surface-0); color: var(--text); z-index: 1; }
+#mryHighlight { pointer-events: none; overflow: hidden; background: var(--surface-0); color: var(--text); z-index: 1; }
 #mryEditor { z-index: 2; background: transparent; color: transparent; caret-color: #60a5fa; resize: none; outline: none; }
 #mryEditor::selection { background: rgba(59, 130, 246, 0.28); }
 
