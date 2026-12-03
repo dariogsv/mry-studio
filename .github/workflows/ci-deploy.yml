@@ -32,19 +32,36 @@ jobs:
       - name: Syntax checks
         run: |
           node --check mry-core.js
+          node --check mercury-xml.js
           node --check presets.js
           node --check app.js
           node --check export_svg.js
           node --check test_roundtrip.js
+          node --check test_mercury_xml.js
 
-      - name: Run deterministic SPN/RBD/Token Game test suite
-        run: node test_roundtrip.js
+      - name: Run deterministic SPN/RBD/Token Game & Mercury XML test suites
+        run: |
+          node test_roundtrip.js
+          node test_mercury_xml.js
 
       - name: Assemble static site bundle
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
           mkdir -p _site
-          cp index.html styles.css mry-core.js presets.js app.js manifest.webmanifest sw.js _site/
+          cp index.html styles.css mry-core.js mercury-xml.js presets.js app.js manifest.webmanifest sw.js _site/
+          node -e '
+            const fs = require("fs");
+            const html = fs.readFileSync("_site/index.html", "utf8");
+            for (const m of html.matchAll(/(?:src|href)="([^"?#]+)(?:\?[^"]*)?"/g)) {
+              const ref = m[1];
+              if (/^https?:|^data:|^#/.test(ref)) continue;
+              if (!fs.existsSync("_site/" + ref)) {
+                console.error("Missing asset in _site bundle:", ref);
+                process.exit(1);
+              }
+            }
+            console.log("All index.html assets verified inside _site/.");
+          '
 
       - name: Setup Pages
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

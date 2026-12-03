@@ -1,4 +1,4 @@
-const CACHE_NAME = "mry-studio-v6";
+const CACHE_NAME = "mry-studio-v7";
 const ASSETS = [
   "./",
   "./index.html",

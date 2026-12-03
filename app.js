@@ -6522,19 +6522,23 @@
       const bytes = new Uint8Array(buf);
       const XmlMod = window.MercuryXml;
 
-      let looksLikeMercuryXml = false;
-      if (XmlMod) {
-        if (XmlMod.isMercuryXmlFilename(f.name) || XmlMod.isZipBytes(bytes)) {
+      const isZip = bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
+      const isXmlName = /\.(xml|mryx)$/i.test(String(f.name || "").trim());
+      let looksLikeMercuryXml = isZip || isXmlName;
+      if (!looksLikeMercuryXml) {
+        const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 600)).trimStart();
+        if (head.startsWith("<") && /ProjectDesdac/.test(head)) {
           looksLikeMercuryXml = true;
-        } else {
-          const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 600)).trimStart();
-          if (head.startsWith("<") && /ProjectDesdac/.test(head)) {
-            looksLikeMercuryXml = true;
-          }
         }
       }
 
-      if (looksLikeMercuryXml && XmlMod) {
+      if (looksLikeMercuryXml) {
+        if (!XmlMod) {
+          const errMsg = "Módulo mercury-xml.js não foi carregado (atualize a página com Ctrl+Shift+R).";
+          setParseStatus(false, errMsg);
+          showToast(errMsg);
+          return;
+        }
         setParseStatus(true, `Importando projeto Mercury XML '${f.name}'...`);
         const res = await XmlMod.importMercuryXml(bytes, { mryCore: Core });
         if (!res.ok) {
