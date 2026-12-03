@@ -6,7 +6,7 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 </head>
 <body>
   <header class="topbar" role="banner">
@@ -23,7 +23,7 @@
       </div>
 
       <div class="file-tab-bar">
-        <input type="file" id="fileInput" accept=".mry,.txt" hidden />
+        <input type="file" id="fileInput" accept=".mry,.xml,.txt" hidden />
         <div class="active-file-tab" id="activeFileTab">
           <select id="presetSelect" aria-label="Modelo ativo ou arquivo salvo" title="Trocar modelo aberto"></select>
           <span class="ast-sync-flag ok pos-below" id="topbarAstSyncFlag" role="status" tabindex="0" aria-label="Status de sincronia AST e código">
@@ -38,7 +38,7 @@
           <span id="autosaveBadge" class="autosave-dot" title="Sincronizado na memória local"></span>
           <button class="tab-close-btn" id="btnCloseFile" title="Fechar arquivo atual (voltar à tela inicial do editor)" aria-label="Fechar arquivo atual">×</button>
         </div>
-        <button class="btn ghost icon-only-sm" id="btnOpenFile" title="Abrir arquivo .mry do computador (Ctrl+O)" aria-label="Abrir arquivo .mry">
+        <button class="btn ghost icon-only-sm" id="btnOpenFile" title="Abrir arquivo .mry ou .xml do Mercury (Ctrl+O)" aria-label="Abrir arquivo .mry ou .xml do Mercury">
           <svg viewBox="0 0 20 20" fill="none" class="btn-ico"><path d="M3.2 6.2C3.2 5.4 3.8 4.8 4.6 4.8H8L9.6 6.5H15.4C16.2 6.5 16.8 7.1 16.8 7.9V14.4C16.8 15.2 16.2 15.8 15.4 15.8H4.6C3.8 15.8 3.2 15.2 3.2 14.4V6.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
           <span class="lbl-md">Abrir</span>
         </button>
@@ -191,16 +191,16 @@
             </svg>
           </div>
           <h2 class="empty-title">Nenhum modelo aberto neste editor</h2>
-          <p class="empty-subtitle">Clique na área abaixo para abrir um arquivo <code>.mry</code> do computador ou inicie um modelo em branco.</p>
+          <p class="empty-subtitle">Clique na área abaixo para abrir um arquivo <code>.mry</code> ou projeto <code>.xml</code> do Mercury, ou inicie um modelo em branco.</p>
 
-          <button class="empty-dropzone" id="btnEmptyOpenCenter" type="button" title="Clique para selecionar um arquivo .mry do computador">
+          <button class="empty-dropzone" id="btnEmptyOpenCenter" type="button" title="Clique para selecionar um arquivo .mry ou .xml do Mercury">
             <svg viewBox="0 0 24 24" fill="none" class="dropzone-ico">
               <path d="M4 7.5C4 6.4 4.9 5.5 6 5.5H10.2L12.2 7.6H18C19.1 7.6 20 8.5 20 9.6V16.8C20 17.9 19.1 18.8 18 18.8H6C4.9 18.8 4 17.9 4 16.8V7.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
               <path d="M12 10.8V15.8M9.5 13.3H14.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
             </svg>
             <div class="dropzone-text">
-              <strong>Abrir Arquivo .mry do Computador</strong>
-              <span>Clique aqui ou arraste e solte um arquivo Mercury (.mry)</span>
+              <strong>Abrir Arquivo .mry ou .xml (Mercury)</strong>
+              <span>Clique aqui ou arraste e solte um script (.mry) ou projeto (.xml) do Mercury</span>
             </div>
           </button>
 
@@ -402,13 +402,14 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=5"></script>
-  <script src="presets.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="mry-core.js?v=6"></script>
+  <script src="mercury-xml.js?v=6"></script>
+  <script src="presets.js?v=6"></script>
+  <script src="app.js?v=6"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=5").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=6").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });

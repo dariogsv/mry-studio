@@ -1,9 +1,10 @@
-const CACHE_NAME = "mry-studio-v5";
+const CACHE_NAME = "mry-studio-v6";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./mry-core.js",
+  "./mercury-xml.js",
   "./presets.js",
   "./app.js",
   "./manifest.webmanifest"

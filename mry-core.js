@@ -894,6 +894,10 @@
     if (!ast.places || ast.places.length === 0) return false;
     for (const tr of ast.transitions || []) {
       if (tr.guard && tr.guard.trim() !== "") return true;
+      const d = String(tr.delayRaw || tr.delayExpr || "").trim();
+      if (/IF\s*\(/i.test(d) || /#[A-Za-z_]/.test(d)) return true;
+      const w = String(tr.weight || "").trim();
+      if (/IF\s*\(/i.test(w) || /#[A-Za-z_]/.test(w)) return true;
       for (const a of [...(tr.inputs || []), ...(tr.outputs || []), ...(tr.inhibitors || [])]) {
         const m = String(a.multiplicity || "").trim();
         if (/IF\s*\(/i.test(m) || /#[A-Za-z_]/.test(m)) return true;

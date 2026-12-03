@@ -5700,16 +5700,24 @@
     });
     dom.btnEmptyOpenCenter.addEventListener("drop", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       dom.btnEmptyOpenCenter.classList.remove("drag-over");
       const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
       if (!f) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const diskCode = String(reader.result || "");
-        openWorkspaceEntry("file:" + f.name, f.name, diskCode, false);
-        saveCurrentToMemory();
-      };
-      reader.readAsText(f, "utf-8");
+      openLocalFile(f);
+    });
+  }
+  if (dom.workspace) {
+    dom.workspace.addEventListener("dragover", (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+        e.preventDefault();
+      }
+    });
+    dom.workspace.addEventListener("drop", (e) => {
+      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      e.preventDefault();
+      openLocalFile(f);
     });
   }
   if (dom.btnEmptyNewSpn) dom.btnEmptyNewSpn.addEventListener("click", () => createNewBlankModel("SPN"));
@@ -6507,16 +6515,71 @@
     scheduleAutosave();
   });
 
-  dom.btnOpenFile.addEventListener("click", () => dom.fileInput.click());
-  dom.fileInput.addEventListener("change", (e) => {
-    const f = e.target.files[0];
+  async function openLocalFile(f) {
     if (!f) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const diskCode = String(reader.result || "");
+    try {
+      const buf = await f.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const XmlMod = window.MercuryXml;
+
+      let looksLikeMercuryXml = false;
+      if (XmlMod) {
+        if (XmlMod.isMercuryXmlFilename(f.name) || XmlMod.isZipBytes(bytes)) {
+          looksLikeMercuryXml = true;
+        } else {
+          const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 600)).trimStart();
+          if (head.startsWith("<") && /ProjectDesdac/.test(head)) {
+            looksLikeMercuryXml = true;
+          }
+        }
+      }
+
+      if (looksLikeMercuryXml && XmlMod) {
+        setParseStatus(true, `Importando projeto Mercury XML '${f.name}'...`);
+        const res = await XmlMod.importMercuryXml(bytes, { mryCore: Core });
+        if (!res.ok) {
+          setParseStatus(false, `Falha ao importar XML: ${res.error}`);
+          showToast(`Erro ao importar XML: ${res.error}`);
+          return;
+        }
+
+        const baseName = f.name.replace(/\.xml$/i, "");
+        const displayName = `${baseName}.mry`;
+        const fileKey = "file:" + displayName;
+
+        exitEmptyEditorState();
+        state.fileKey = fileKey;
+        state.fileLabel = displayName;
+        state.selected = null;
+        state.branchFilter = "ALL";
+        state.positions = {};
+        state.zones = [];
+        state.missionTime = null;
+        dom.mryEditor.value = res.mryCode;
+        loadFromCode(res.mryCode, true, false);
+        resetHistory();
+        saveCurrentToMemory();
+        rebuildPresetDropdown(true);
+
+        const kindLabel = res.stats && res.stats.modelType === "RBD"
+          ? `${res.stats.blocks} blocos, ${res.stats.groups} grupos (RBD)`
+          : `${res.stats.places} lugares, ${res.stats.transitions} transições, ${res.stats.metrics} métricas (SPN)`;
+        const verTag = res.mercuryVersion && res.mercuryVersion !== "unknown" ? `v${res.mercuryVersion}` : "Mercury";
+        const zipTag = res.wasCompressed ? "ZIP" : "XML";
+        const extraModelsNote = res.models && res.models.length > 1
+          ? ` (+${res.models.length - 1} aba(s) extra)`
+          : "";
+        const msg = `Importado ${f.name} (${verTag}/${zipTag}): ${kindLabel}${extraModelsNote}`;
+        setParseStatus(true, msg);
+        showToast(msg);
+        return;
+      }
+
+      const diskCode = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
       const fileKey = "file:" + f.name;
       const prevMem = getFileMemory(fileKey);
 
+      exitEmptyEditorState();
       state.fileKey = fileKey;
       state.fileLabel = f.name;
       state.selected = null;
@@ -6524,7 +6587,6 @@
       dom.mryEditor.value = diskCode;
 
       if (prevMem) {
-        // Restore remembered positions & custom zones indexed by this filename while loading fresh disk code!
         state.positions = deepClone(prevMem.positions || {});
         state.zones = deepClone(prevMem.zones || []);
         state.missionTime = prevMem.missionTime ?? null;
@@ -6545,8 +6607,18 @@
       resetHistory();
       saveCurrentToMemory();
       rebuildPresetDropdown(true);
-    };
-    reader.readAsText(f, "utf-8");
+    } catch (err) {
+      const msg = err && err.message ? err.message : String(err);
+      setParseStatus(false, `Erro ao abrir arquivo: ${msg}`);
+      showToast(`Erro ao abrir '${f.name}': ${msg}`);
+    }
+  }
+
+  dom.btnOpenFile.addEventListener("click", () => dom.fileInput.click());
+  dom.fileInput.addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    openLocalFile(f);
     dom.fileInput.value = "";
   });
 

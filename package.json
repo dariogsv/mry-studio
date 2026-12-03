@@ -4,8 +4,8 @@
   "description": "Deterministic bidirectional MRY <-> Visual Studio for Mercury SPN & RBD models",
   "private": false,
   "scripts": {
-    "test": "node test_roundtrip.js",
-    "check": "node --check mry-core.js && node --check presets.js && node --check app.js && node --check export_svg.js && node --check test_roundtrip.js"
+    "test": "node test_roundtrip.js && node test_mercury_xml.js",
+    "check": "node --check mry-core.js && node --check mercury-xml.js && node --check presets.js && node --check app.js && node --check export_svg.js && node --check test_roundtrip.js && node --check test_mercury_xml.js"
   },
   "keywords": [
     "mercury",
