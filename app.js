@@ -5668,7 +5668,8 @@
       if (!dom.splitFrame.src || dom.splitFrame.src === "about:blank") {
         dom.splitFrame.src = "index.html?embedded=1&empty=1";
       }
-      showToast("Tela dividida — clique no novo editor para abrir um arquivo .mry");
+      setTimeout(fitView, 180);
+      showToast("Tela dividida lado a lado — abra um arquivo .mry ou .xml no segundo editor");
     } else {
       syncPanelButtons();
       setTimeout(fitView, 180);
@@ -6764,6 +6765,7 @@
   try {
     const qp = new URLSearchParams(window.location.search);
     if (qp.get("embedded") === "1") {
+      document.body.classList.add("is-embedded");
       if (dom.btnSplitModel) dom.btnSplitModel.style.display = "none";
       if (dom.btnCloseEmbeddedSplit) dom.btnCloseEmbeddedSplit.style.display = "inline-flex";
     }

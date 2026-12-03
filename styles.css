@@ -66,6 +66,7 @@ body {
    ========================================================================== */
 .topbar {
   height: var(--topbar-h);
+  flex: 0 0 var(--topbar-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -558,10 +559,21 @@ select:focus, input:focus, textarea:focus {
 }
 
 /* ==========================================================================
-   APP SHELL & SPLIT EDITORS
+   APP SHELL & TRUE SIDE-BY-SIDE SPLIT EDITORS
    ========================================================================== */
 .app-shell {
   flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+.split-primary {
+  flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -572,10 +584,22 @@ select:focus, input:focus, textarea:focus {
 .split-secondary {
   display: none;
 }
-.app-shell.split-active .workspace {
+.app-shell.split-active .split-primary {
   flex: 0 0 var(--split-ratio);
   min-width: 0;
   min-height: 0;
+}
+/* Keep both side-by-side editor topbars clean and non-crowded when split */
+.app-shell.split-active .split-primary .brand-title,
+.app-shell.split-active .split-primary .lbl-md,
+body.is-embedded .brand {
+  display: none;
+}
+@media (max-width: 1280px) {
+  .app-shell.split-active .split-primary .seg-btn span,
+  .app-shell.split-active .split-primary .lbl-sm {
+    display: none;
+  }
 }
 .app-shell.split-active .split-divider {
   display: flex;
@@ -586,7 +610,7 @@ select:focus, input:focus, textarea:focus {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
   cursor: row-resize;
-  z-index: 35;
+  z-index: 70;
   position: relative;
 }
 .app-shell.split-active .split-divider::after {

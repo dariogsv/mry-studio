@@ -6,10 +6,12 @@
   <title>MRY Studio — SPN &amp; RBD Visual Modeling</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="theme-color" content="#09090b" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
-  <header class="topbar" role="banner">
+  <div class="app-shell" id="appShell">
+    <div class="split-primary" id="splitPrimary">
+      <header class="topbar" role="banner">
     <div class="topbar-left">
       <div class="brand" title="MRY Studio — Conversor Determinístico MRY ↔ Visual">
         <span class="brand-logo" aria-hidden="true">
@@ -178,7 +180,6 @@
     </div>
   </header>
 
-  <div class="app-shell" id="appShell">
     <main class="workspace" id="workspace">
       <!-- VS CODE STYLE EMPTY EDITOR WELCOME SCREEN (SHOWN WHEN NO FILE IS OPEN IN THIS PANE) -->
       <section class="empty-editor-state" id="emptyEditorState" style="display:none;" aria-label="Editor vazio">
@@ -391,8 +392,9 @@
         <div class="tab-body" id="tabBody"></div>
       </aside>
     </main>
+    </div><!-- /.split-primary -->
 
-    <!-- DRAGGABLE SPLITTER & SECONDARY INDEPENDENT EDITOR (VS CODE SPLIT EDITOR) -->
+    <!-- DRAGGABLE SPLITTER & SECONDARY INDEPENDENT EDITOR (VS CODE SIDE-BY-SIDE SPLIT) -->
     <div class="split-divider" id="splitterSplit" role="separator" aria-orientation="vertical" aria-label="Redimensionar divisão entre editores" title="Arraste para ajustar proporção entre os editores • Duplo-clique para 50/50"></div>
     <section class="split-secondary" id="splitSecondary" aria-label="Segundo editor dividido">
       <iframe id="splitFrame" title="MRY Studio — Editor Dividido"></iframe>
@@ -402,14 +404,14 @@
   <div id="svgTooltip" role="tooltip"></div>
   <div id="toastHost" class="toast-host" aria-live="polite"></div>
 
-  <script src="mry-core.js?v=8"></script>
-  <script src="mercury-xml.js?v=8"></script>
-  <script src="presets.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="mry-core.js?v=9"></script>
+  <script src="mercury-xml.js?v=9"></script>
+  <script src="presets.js?v=9"></script>
+  <script src="app.js?v=9"></script>
   <script>
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js?v=8").then((reg) => {
+        navigator.serviceWorker.register("./sw.js?v=9").then((reg) => {
           reg.update().catch(() => {});
         }).catch(() => {});
       });
